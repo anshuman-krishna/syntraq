@@ -20,6 +20,8 @@ const counts = computed(() => {
   const n = (status: string) => shifts.value.filter(shift => shift.status === status).length
   return `${n('active')} out now, ${n('scheduled')} still to start, ${n('completed')} done`
 })
+// companies made before v5 had no time zone and were put on UTC
+const wrongClock = computed(() => user.value?.timezone === 'UTC' && may('company:manage') && !['UTC', 'Etc/UTC', 'GMT'].includes(browserTimezone()))
 const isNew = computed(() => data.value && !(data.value.setUp.crew && data.value.setUp.vehicles && data.value.setUp.shifts))
 const steps = computed(() => [
   { done: data.value?.setUp.crew, to: '/crew?new=1', label: 'add the people on your crew' },
@@ -34,6 +36,12 @@ const dueText = (days: number) => days < 0 ? `ran out ${plural(-days, 'day')} ag
   <div class="max-w-6xl">
     <PageHead :title="data ? formatDay(data.date) : 'today'" :sub="data && shifts.length ? counts : ''" />
     <LoadState :pending="!data" :error="error" @retry="refresh()">
+      <p v-if="wrongClock" class="mb-5 border-l-4 border-warn bg-warn-soft px-3 py-2">
+        this company is on UTC and your clock is on {{ browserTimezone() }}, so today may start and end at the wrong hour.
+        <NuxtLink to="/settings/company">
+          set the time zone
+        </NuxtLink>
+      </p>
       <section v-if="isNew && may('crew:edit')" class="panel mb-5 max-w-lg px-5 py-4">
         <h2 class="text-base">
           three things and you can roster
