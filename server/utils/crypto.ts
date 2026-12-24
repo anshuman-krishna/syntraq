@@ -19,7 +19,7 @@ export function sameString(a: string, b: string): boolean {
   return left.length === right.length && timingSafeEqual(left, right)
 }
 
-const SEALED = 'v1.'
+export const SEALED = 'v1.'
 const DEV_SECRET = 'only-for-local-development'
 
 export function appSecret(): string {
@@ -39,7 +39,7 @@ export function seal(plain: string): string {
 }
 
 export function unseal(stored: string): string {
-  // rows written before v5 are plain text
+  // a row from v1 that hasn't been through a production start yet
   if (!stored.startsWith(SEALED)) return stored
   const raw = Buffer.from(stored.slice(SEALED.length), 'base64url')
   const decipher = createDecipheriv('aes-256-gcm', createHash('sha256').update(appSecret()).digest(), raw.subarray(0, 12))

@@ -5,6 +5,7 @@ import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core'
 import { expect, it } from 'vitest'
 import { migrate } from '../server/db/migrate'
 import * as schema from '../server/db/schema'
+import { EVENT_TYPES } from '../shared/events'
 
 // tests/v1.sql is the schema of a database that main's own setup steps produced, plus a
 // row or two per table
@@ -22,10 +23,10 @@ it('brings a v1 database up to date without losing anything', () => {
   const sqlite = v1Database()
   const before = Object.fromEntries((sqlite.prepare('SELECT name FROM sqlite_master WHERE type = \'table\'').pluck().all() as string[])
     .map(name => [name, sqlite.prepare(`SELECT count(*) FROM ${name}`).pluck().get()]))
-  expect(migrate(sqlite)).toEqual(['0001_v1_tables.sql', '0002_v5.sql', '0003_saved_view_filters.sql'])
+  expect(migrate(sqlite)).toEqual(['0001_v1_tables.sql', '0002_v5.sql', '0003_saved_view_filters.sql', '0004_retired_events.sql'])
   expect(migrate(sqlite)).toEqual([])
 
-  for (const name of ['companies', 'users', 'employees', 'vehicles', 'shifts', 'workflows', 'messages', 'api_keys', 'api_usage_logs', 'saved_views']) {
+  for (const name of ['companies', 'users', 'employees', 'vehicles', 'shifts', 'workflows', 'messages', 'api_keys', 'api_usage_logs', 'saved_views', 'webhooks', 'automations']) {
     expect([name, sqlite.prepare(`SELECT count(*) FROM ${name}`).pluck().get()]).toEqual([name, before[name]])
   }
   // the recordings are no longer used, but they're someone's data. empty tables just go.
@@ -36,6 +37,9 @@ it('brings a v1 database up to date without losing anything', () => {
   expect(db.select().from(schema.users).get()).toMatchObject({ email: 'sarah@example.com', role: 'admin', passwordHash: 'hash', disabledAt: null })
   expect(db.select().from(schema.shifts).get()).toMatchObject({ startTime: '06:00', version: 1 })
   expect(db.select().from(schema.savedViews).all().map(view => JSON.parse(view.filters) as unknown)).toEqual([{ search: 'mi', role: 'driver', status: 'active' }, {}])
+  expect(db.select().from(schema.webhooks).all().map(hook => [hook.id, JSON.parse(hook.eventTypes) as unknown, hook.active]))
+    .toEqual([['wh1', ['shift.created'], true], ['wh2', EVENT_TYPES, true], ['wh3', [], false]])
+  expect(db.select().from(schema.automations).all().map(rule => [rule.id, rule.active])).toEqual([['a1', true], ['a2', false], ['a3', false]])
   expect(sqlite.pragma('foreign_key_check')).toEqual([])
   expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1)
 })

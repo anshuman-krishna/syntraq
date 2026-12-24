@@ -341,3 +341,9 @@ INSERT INTO api_keys VALUES ('k1', 'c1', 'office', '$argon2id$x', 'abcdefgh', '{
 INSERT INTO api_usage_logs VALUES ('l1', 'k1', 'c1', 'GET', '/api/public/shifts', 200, 12, 1700000000);
 INSERT INTO saved_views VALUES ('sv1', 'u1', 'c1', 'late drivers', '{"searchQuery":"mi","filterRole":"driver","filterStatus":"active","sortField":"name","sortDirection":"asc"}', 1700000000);
 INSERT INTO saved_views VALUES ('sv2', 'u1', 'c1', 'everyone', '{"filterRole":"all","filterStatus":"all"}', 1700000000);
+INSERT INTO webhooks VALUES ('wh1', 'c1', 'https://example.com/a', '["shift.created","escalation.created","workflow.created"]', 'whsec_1', 1, NULL, 0, 1700000000);
+INSERT INTO webhooks VALUES ('wh2', 'c1', 'https://example.com/b', '["*"]', 'whsec_2', 1, NULL, 0, 1700000000);
+INSERT INTO webhooks VALUES ('wh3', 'c1', 'https://example.com/c', '["escalation.resolved"]', 'whsec_3', 1, NULL, 0, 1700000000);
+INSERT INTO automations VALUES ('a1', 'c1', 'tell sarah', 'shift.created', '[]', '[{"type":"send_notification","config":{"userId":"u1","message":"look"}}]', 1, NULL, 0, 'u1', 1700000000);
+INSERT INTO automations VALUES ('a2', 'c1', 'from the form', 'shift.created', '[]', '[{"type":"trigger_webhook","config":{}}]', 1, NULL, 0, 'u1', 1700000000);
+INSERT INTO automations VALUES ('a3', 'c1', 'escalated', 'escalation.created', '[]', '[{"type":"send_notification","config":{"userId":"u1"}}]', 1, NULL, 0, 'u1', 1700000000);

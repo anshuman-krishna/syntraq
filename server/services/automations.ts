@@ -3,7 +3,7 @@ import { db } from '../db/client'
 import { automations, users } from '../db/schema'
 import { newId } from '../utils/crypto'
 import { fail } from '../utils/fail'
-import type { EventType } from '../../shared/events'
+import { EVENTS, type EventType } from '../../shared/events'
 import { owned, type Actor } from './actor'
 import { audit } from './audit'
 import type { EventData } from './events'
@@ -51,7 +51,8 @@ function fromRow(row: typeof automations.$inferSelect) {
   return {
     id: row.id,
     name: row.name,
-    trigger: row.trigger as EventType,
+    // null for a rule from v1 whose event is gone. it's switched off until someone picks another
+    trigger: row.trigger in EVENTS ? row.trigger as EventType : null,
     conditions: JSON.parse(row.conditions) as Condition[],
     notify: actions.map(action => String(action.config.userId ?? '')).filter(Boolean),
     message: String(actions[0]?.config.message ?? ''),

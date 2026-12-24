@@ -154,7 +154,7 @@ const logFailure = (error: Error) => log.error('webhook delivery failed', { reas
 export function deliver(companyId: string, eventType: EventType, data: EventData) {
   const rows = db.select().from(webhooks).where(and(eq(webhooks.companyId, companyId), eq(webhooks.active, true))).all()
   for (const row of rows) {
-    if (!(JSON.parse(row.eventTypes) as string[]).some(type => type === eventType || type === '*')) continue
+    if (!(JSON.parse(row.eventTypes) as string[]).includes(eventType)) continue
     void attempt(row.id, newId(), eventType, data, 0).catch(logFailure)
   }
 }

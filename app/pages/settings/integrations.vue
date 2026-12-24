@@ -80,7 +80,7 @@ const rule = reactive({ name: '', trigger: 'workflow.completed' as EventType, co
 const fields = computed(() => FIELDS[rule.trigger.split('.')[0]!] ?? [])
 function editRule(row?: Rule) {
   Object.assign(rule, row
-    ? { name: row.name, trigger: row.trigger, conditions: row.conditions.map(condition => ({ ...condition })), notify: [...row.notify], message: row.message, active: row.active }
+    ? { name: row.name, trigger: row.trigger ?? 'workflow.completed', conditions: row.conditions.map(condition => ({ ...condition })), notify: [...row.notify], message: row.message, active: row.active }
     : { name: '', trigger: 'workflow.completed', conditions: [], notify: [user.value!.id], message: '', active: true })
   openForm('rule', row?.id)
 }
@@ -105,7 +105,7 @@ async function removeRule(id: string) {
       <ul v-if="rules!.length" class="panel mb-3">
         <li v-for="row in rules" :key="row.id" class="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2 last:border-0">
           <span class="mr-auto"><span class="font-medium">{{ row.name }}</span> <span v-if="!row.active" class="tag">off</span>
-            <span class="note block">when {{ EVENTS[row.trigger] }}. {{ row.lastTriggeredAt ? `ran ${plural(row.triggerCount, 'time')}, last ${ago(row.lastTriggeredAt)}` : 'hasn\'t run yet' }}</span></span>
+            <span class="note block">{{ row.trigger ? `when ${EVENTS[row.trigger]}` : 'waits for something that no longer happens' }}{{ row.notify.length ? '' : ', but tells nobody' }}. {{ row.lastTriggeredAt ? `ran ${plural(row.triggerCount, 'time')}, last ${ago(row.lastTriggeredAt)}` : 'hasn\'t run yet' }}</span></span>
           <button class="btn" @click="editRule(row)">
             edit
           </button>
@@ -166,7 +166,7 @@ async function removeRule(id: string) {
           <li v-for="row in hooks" :key="row.id" class="border-b border-line px-3 py-2 last:border-0">
             <div class="flex flex-wrap items-center gap-2">
               <span class="mr-auto min-w-0"><span class="break-all font-medium">{{ row.url }}</span> <span v-if="!row.active" class="tag tag-warn">off</span>
-                <span class="note block">{{ row.eventTypes.join(', ') }}</span></span>
+                <span class="note block">{{ row.eventTypes.join(', ') || 'nothing picked to send' }}</span></span>
               <button class="btn" @click="testHook(row)">
                 test
               </button>
