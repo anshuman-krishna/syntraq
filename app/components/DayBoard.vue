@@ -135,7 +135,6 @@ const hourLabel = (h: number) => String(h % 24).padStart(2, '0')
             :data-level="problems.get(item.id)?.level"
             :data-selected="item.id === selected || undefined"
             :data-changed="item.id === changed || undefined"
-            :aria-label="describeShift(item.shift, names, problems.get(item.id)?.messages)"
             :title="problems.get(item.id)?.messages.join('\n')"
             :aria-pressed="item.id === selected"
             @pointerdown="onPointerdown(item.shift, $event)"
@@ -144,6 +143,7 @@ const hourLabel = (h: number) => String(h % 24).padStart(2, '0')
           >
             <span class="block truncate" :class="item.id === dragging && 'font-semibold'">{{ timeRange(item.shift) }}</span>
             <span class="block truncate font-normal text-ink-2">{{ shiftCaption(item.shift, by, names) }}</span>
+            <span class="sr-only">{{ shiftPlace(item.shift, by, names) }}</span>
             <template v-if="editable">
               <span class="absolute inset-y-0 -left-1 w-2.5 cursor-ew-resize" @pointerdown="onPointerdown(item.shift, $event, 'start')" />
               <span class="absolute inset-y-0 right-0 w-2 cursor-ew-resize" @pointerdown="onPointerdown(item.shift, $event, 'end')" />

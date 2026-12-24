@@ -1,5 +1,5 @@
 import type { CrewMember, FleetVehicle, Shift } from '#shared/roster'
-import { addDays, dayNumber, fromMinutes, span } from '#shared/time'
+import { addDays, dayNumber, formatDay, fromMinutes, span } from '#shared/time'
 
 export type RowsBy = 'crew' | 'vehicles'
 
@@ -31,11 +31,9 @@ export function shiftCaption(shift: Shift, by: RowsBy, names: BoardNames): strin
   return shift.vehicleId ? names.vehicleById.get(shift.vehicleId)?.name ?? '' : ''
 }
 
-export function describeShift(shift: Shift, names: BoardNames, problems: string[] = []): string {
-  const vehicle = shift.vehicleId && names.vehicleById.get(shift.vehicleId)?.name
-  return [
-    names.crewById.get(shift.employeeId)?.name, `${shift.date}, ${shift.startTime} to ${shift.endTime}`, vehicle, shift.status, ...problems,
-  ].filter(Boolean).join('. ')
+// and what its place on the board and its colour say, for someone who can't see those
+export function shiftPlace(shift: Shift, by: RowsBy, names: BoardNames): string {
+  return [shiftCaption(shift, by === 'crew' ? 'vehicles' : 'crew', names), formatDay(shift.date), shift.status].filter(Boolean).join(', ')
 }
 
 // a time given in minutes from midnight of `date`, which may fall on another day

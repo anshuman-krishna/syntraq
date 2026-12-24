@@ -27,12 +27,12 @@ const flagged = (day: string) => shifts.some(shift => shift.date === day && prob
         class="relative flex min-h-12 flex-col items-center justify-center border-l border-line font-narrow first:border-l-0"
         :class="day === date ? 'bg-ink text-panel' : day === today && 'shadow-[inset_0_-3px_0_var(--accent)]'"
         :aria-pressed="day === date"
-        :aria-label="`${formatDay(day)}${flagged(day) ? ', has problems' : ''}`"
         @click="date = day"
       >
         <span class="text-[12px]">{{ formatDay(day).slice(0, 3) }}</span>
         <span class="font-semibold">{{ Number(day.slice(8)) }}</span>
-        <span v-if="flagged(day)" class="absolute right-1 top-0.5 text-[12px] font-semibold" :class="day !== date && 'text-bad'">!</span>
+        <span class="sr-only">{{ formatDay(day).slice(-3) }}{{ flagged(day) ? ', has problems' : '' }}</span>
+        <span v-if="flagged(day)" aria-hidden="true" class="absolute right-1 top-0.5 text-[12px] font-semibold" :class="day !== date && 'text-bad'">!</span>
       </button>
     </div>
     <p v-if="list.length === 0" class="py-8 text-center text-ink-2">

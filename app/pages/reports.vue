@@ -56,7 +56,7 @@ function csv() {
           {{ h(total.rostered) }} hours rostered over {{ plural(total.shifts, 'shift') }}, {{ h(total.worked) }} of them worked.
           <span class="text-ink-2">cancelled shifts aren't counted, and worked means the shift was marked finished.</span>
         </p>
-        <div class="panel overflow-x-auto">
+        <div class="panel overflow-x-auto" role="region" aria-label="hours per person" tabindex="0">
           <table class="grid-table min-w-[640px]">
             <thead>
               <tr>

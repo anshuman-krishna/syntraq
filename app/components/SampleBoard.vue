@@ -73,7 +73,7 @@ function commit() {
       @commit="commit"
     />
     <p class="mt-2 min-h-10" role="status" :class="refused || message?.level === 'block' ? 'text-bad' : message ? 'text-warn' : 'text-ink-2'">
-      {{ refused || message?.message || 'no problems. pull Tom\'s shift earlier, or drop Ray\'s evening on Priya\'s row' }}
+      {{ refused || message?.message || 'no problems. pull Tom\'s shift earlier, or drop Ray\'s morning on Priya\'s row' }}
     </p>
   </div>
 </template>

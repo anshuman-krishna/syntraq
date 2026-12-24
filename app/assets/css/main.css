@@ -16,7 +16,7 @@
   --line-strong: light-dark(#9ba7a2, #56625d);
   --ink: light-dark(#16201c, #e7ece9);
   --ink-2: light-dark(#47544f, #b0bbb6);
-  --ink-3: light-dark(#626f69, #8b9791);
+  --ink-3: light-dark(#5d6a64, #8f9b95);
   --accent: light-dark(#0b6e4f, #4dbd95);
   --on-accent: light-dark(#ffffff, #07150f);
   --accent-soft: light-dark(#dcece5, #18352a);
@@ -57,7 +57,7 @@
   body { font-variant-numeric: tabular-nums; min-height: 100dvh; }
   h1, h2, h3 { font-weight: 600; text-wrap: balance; }
   a { color: var(--accent); text-underline-offset: 2px; }
-  a:hover { text-decoration: underline; }
+  a:hover, p a:not(.btn) { text-decoration: underline; }
   button, summary, [role='button'], label:has(input), select { cursor: pointer; }
   button:disabled { cursor: not-allowed; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

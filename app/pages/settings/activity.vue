@@ -18,7 +18,7 @@ const detail = (metadata: Record<string, unknown> | null) => Object.entries(meta
       <p v-if="!list.length" class="panel px-4 py-5 text-ink-2">
         {{ search ? 'nothing matches that' : 'nothing has been changed yet' }}
       </p>
-      <div v-else class="panel overflow-x-auto">
+      <div v-else class="panel overflow-x-auto" role="region" aria-label="activity" tabindex="0">
         <table class="grid-table min-w-[560px]">
           <thead>
             <tr>

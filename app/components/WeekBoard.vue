@@ -97,7 +97,6 @@ const open = (shift: Shift) => {
               :data-level="problems.get(shift.id)?.level"
               :data-selected="shift.id === selected || undefined"
               :data-changed="shift.id === changed || undefined"
-              :aria-label="describeShift(shift, names, problems.get(shift.id)?.messages)"
               :title="problems.get(shift.id)?.messages.join('\n')"
               :aria-pressed="shift.id === selected"
               @pointerdown="onPointerdown(shift, $event)"
@@ -107,6 +106,7 @@ const open = (shift: Shift) => {
               <!-- the +1 drops to a second, hidden line before the end time gets cut -->
               <span class="flex h-4 flex-wrap gap-x-1 overflow-hidden" :class="shift.id === dragging && 'font-semibold'"><span>{{ shift.startTime }}-{{ shift.endTime }}</span><span v-if="shift.endTime <= shift.startTime">+1</span></span>
               <span class="block truncate font-normal text-ink-2">{{ shiftCaption(shift, by, names) || '\u00a0' }}</span>
+              <span class="sr-only">{{ shiftPlace(shift, by, names) }}</span>
             </button>
             <button
               v-if="editable"

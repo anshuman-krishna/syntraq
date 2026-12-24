@@ -53,7 +53,7 @@ const rest = [
       <SampleBoard />
       <div class="mt-4 flex flex-wrap items-center gap-2">
         <button v-if="has.demo" class="btn btn-main" :disabled="busy" @click="openDemo">
-          {{ busy ? 'setting it up' : 'open a sample company' }}
+          open a sample company
         </button>
         <NuxtLink to="/register" class="btn" :class="has.demo ? 'text-ink' : 'btn-main text-on-accent'">
           set up your own
@@ -101,7 +101,7 @@ const rest = [
         <h2 class="text-lg">
           plans
         </h2>
-        <div class="panel mt-3 overflow-x-auto">
+        <div class="panel mt-3 overflow-x-auto" role="region" aria-label="plans" tabindex="0">
           <table class="grid-table min-w-[560px]">
             <thead>
               <tr>
