@@ -1,21 +1,16 @@
 import { sendRedirect } from 'h3'
-import { z } from 'zod'
+import type { OauthProblem } from '../../../../../shared/oauth'
 import { hasMfa, startChallenge } from '../../../../services/mfa'
-import { finishOauth, linkIdentity, providerParams, userForIdentity } from '../../../../services/oauth'
-import { fail } from '../../../../utils/fail'
+import { callbackQuery, finishOauth, linkIdentity, providerParams, refuse, userForIdentity } from '../../../../services/oauth'
 import { log } from '../../../../utils/log'
 import { defineRoute } from '../../../../utils/route'
 import { startSession } from '../../../../utils/session'
 
-export default defineRoute({
-  access: 'public',
-  params: providerParams,
-  query: z.object({ code: z.string().max(4000).optional(), state: z.string().max(200).optional() }),
-}, async ({ event, user, params, query }) => {
+export default defineRoute({ access: 'public', params: providerParams, query: callbackQuery }, async ({ event, user, params, query }) => {
   try {
     const { identity, linkTo } = await finishOauth(event, params.provider, query)
     if (linkTo) {
-      if (user?.id !== linkTo) fail(401, 'sign in again before connecting an account')
+      if (user?.id !== linkTo) refuse('signed-out')
       linkIdentity(user, params.provider, identity)
       return await sendRedirect(event, '/settings/account')
     }
@@ -27,9 +22,9 @@ export default defineRoute({
     startSession(event, account.id)
     return await sendRedirect(event, '/today')
   } catch (error) {
-    // the person is looking at a browser tab, not an api client
-    const { statusCode, message } = error as { statusCode?: number, message: string }
+    const { statusCode, data, message } = error as { statusCode?: number, data?: { problem?: OauthProblem }, message: string }
     if (!statusCode) log.error('oauth callback failed', { reason: message })
-    return sendRedirect(event, `/login?${new URLSearchParams({ error: statusCode ? message : 'that sign-in didn\'t work. try again' })}`)
+    // the login page sends anyone signed in on to today, and the reason would go with it
+    return sendRedirect(event, `${user ? '/settings/account' : '/login'}?error=${data?.problem ?? 'unknown'}`)
   }
 })

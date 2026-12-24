@@ -39,6 +39,41 @@ test('signing in goes back to the page that was asked for, and signing out ends 
   await expect(page).toHaveURL('/login?next=/fleet')
 })
 
+test('a link can\'t put its own words on the sign-in or account page', async ({ page }) => {
+  const lure = encodeURIComponent('your account is locked, call 555 0100')
+  await visit(page, `/login?error=${lure}`)
+  await expect(page.getByRole('alert')).toHaveText('that sign-in didn\'t work. try again')
+  await expect(page.getByText('555 0100')).toHaveCount(0)
+  await visit(page, '/login?error=taken')
+  await expect(page.getByRole('alert')).toContainText('there\'s already an account for that address')
+
+  await signIn(page, 'dana')
+  await visit(page, `/settings/account?error=${lure}`)
+  await expect(page.getByRole('alert')).toHaveText('nothing was connected. that sign-in didn\'t work. try again')
+  await expect(page.getByText('555 0100')).toHaveCount(0)
+})
+
+test('the plan page waits for stripe instead of believing the address', async ({ page }) => {
+  await page.clock.install()
+  await signIn(page, 'dana')
+  // stripe isn't set up on the test server, so there is nothing to say
+  await visit(page, '/settings/billing?paid=1')
+  await expect(page.getByText('payments aren\'t set up on this server')).toBeVisible()
+  await expect(page.locator('main [role=status]')).toHaveCount(0)
+
+  let paid = false
+  await page.route('**/api/billing', async (route) => {
+    const response = await route.fetch()
+    await route.fulfill({ response, json: { ...await response.json() as object, enabled: true, paid, current: paid ? 'pln-003' : 'pln-001' } })
+  })
+  await visit(page, '/settings/billing?paid=1')
+  const status = page.locator('main [role=status]')
+  await expect(status).toContainText('stripe hasn\'t confirmed a payment yet')
+  paid = true
+  await page.clock.fastForward(4000)
+  await expect(status).toHaveText('you\'re on the enterprise plan now.')
+})
+
 test('a new company starts with three things to do', async ({ page }) => {
   await visit(page, '/register')
   await page.getByLabel('company').fill('North Pit Haulage')

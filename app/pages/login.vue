@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { oauthProblem } from '#shared/oauth'
+
 definePageMeta({ layout: 'plain' })
 useHead({ title: 'sign in' })
 const { has, reload } = useViewer()
@@ -8,17 +10,12 @@ const form = reactive({ email: '', password: '' })
 const code = ref('')
 const step = ref<'password' | 'code'>(route.query.step === 'code' ? 'code' : 'password')
 const { busy, error, save } = useSave()
-if (typeof route.query.error === 'string') error.value = route.query.error
-
-// only paths on this site, or a crafted link could send people elsewhere after signing in
-const next = computed(() => {
-  const path = route.query.next
-  return typeof path === 'string' && /^\/(?![/\\])/.test(path) ? path : '/today'
-})
+if (route.query.error !== undefined) error.value = oauthProblem(route.query.error)
 
 async function enter() {
   await reload()
-  await navigateTo(next.value)
+  // a crafted link could send people elsewhere after signing in
+  await navigateTo(ownPath(route.query.next) ?? '/today')
 }
 async function signIn() {
   const reply = await save(() => $fetch('/api/auth/login', { method: 'POST', body: form }))

@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
+import { ownPath } from '../app/utils/ownPath'
 import { matches } from '../server/services/automations'
 import { fromBase32, toBase32, totp } from '../server/services/mfa'
 import { csvCell } from '../server/services/exports'
 import { seal, unseal } from '../server/utils/crypto'
 import { networkOf } from '../server/utils/limit'
 import { isPublicAddress } from '../server/utils/outbound'
+import { oauthProblem } from '../shared/oauth'
 import { canStart, conflictWindow, findConflicts, type RosterFacts, type Shift } from '../shared/roster'
 import { addDays, dayNumber, shiftHours, span, weekStart } from '../shared/time'
 
@@ -106,6 +108,20 @@ it.each([
   ['203.0.113.9', '203.0.113.9'], ['::ffff:203.0.113.9', '203.0.113.9'], ['::1', '0:0:0:0::/64'], ['2600:1f18:0022::5', '2600:1f18:22:0::/64'],
   ['2600:1f18:22:aa00:1:2:3:4', '2600:1f18:22:aa00::/64'], ['2600::aa00:1:2:3:4', '2600:0:0:aa00::/64'], ['unknown', 'unknown'],
 ])('puts %s under %s when counting requests', (address, network) => expect(networkOf(address)).toBe(network))
+
+describe('what a link can do to the sign-in page', () => {
+  it('picks a sentence, but never brings one', () => {
+    expect(oauthProblem('taken')).toContain('already an account for that address')
+    for (const made of ['your account is locked, call 555 0100', 'Taken', 'constructor', '__proto__', 'toString', '', null, undefined, ['taken'], { taken: 1 }]) {
+      expect(oauthProblem(made)).toBe('that sign-in didn\'t work. try again')
+    }
+  })
+
+  it.each(['/fleet', '/roster?rows=vehicles', '/%2F/evil.example', '/a//b#c'])('goes on to %j', path => expect(ownPath(path)).toBe(path))
+
+  it.each(['//evil.example', '/\\evil.example', '/\t/evil.example', '/\n\\evil.example', 'https://evil.example', 'javascript:alert(1)', 'fleet', '//', '', null, ['/fleet']])(
+    'stays here rather than go to %j', path => expect(ownPath(path)).toBeNull())
+})
 
 describe('secrets at rest', () => {
   it('come back the same, differ each time, and can\'t be altered', () => {

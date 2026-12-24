@@ -1,4 +1,7 @@
 <script setup lang="ts">
+import { oauthProblem } from '#shared/oauth'
+
+const route = useRoute()
 const { user, reload } = useViewer()
 const { theme, setTheme } = useTheme()
 const { show, fail } = useToast()
@@ -111,6 +114,9 @@ function device(agent: string | null) {
 
 <template>
   <div>
+    <p v-if="route.query.error !== undefined" class="mb-5 border-l-4 border-bad bg-panel px-3 py-2" role="alert">
+      nothing was connected. {{ oauthProblem(route.query.error) }}
+    </p>
     <SettingsBlock title="you" :about="user?.email ?? ''">
       <form class="flex max-w-md items-end gap-2" @submit.prevent="saveName">
         <TextField v-model="name" class="flex-1" label="name" required maxlength="100" autocomplete="name" :error="naming.error.value" />

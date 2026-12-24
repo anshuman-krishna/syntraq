@@ -1,19 +1,18 @@
 <script setup lang="ts">
 definePageMeta({ needs: 'billing:manage' })
 const { user } = useViewer()
-const route = useRoute()
 const { data, error, refresh } = useFetch('/api/billing', { server: false, lazy: true })
 const { busy, error: saveError, save } = useSave()
 
+const plan = computed(() => data.value?.plans.find(item => item.id === data.value!.current))
 const rows = computed(() => {
-  if (!data.value) return []
-  const plan = data.value.plans.find(item => item.id === data.value!.current)!
+  if (!data.value || !plan.value) return []
   const { usage } = data.value
   return [
-    { label: 'active crew', used: usage.crew, max: plan.maxEmployees },
-    { label: 'sign-ins and open invites', used: usage.users, max: plan.maxUsers },
-    { label: 'shifts this month', used: usage.shifts, max: plan.maxShiftsPerMonth },
-    { label: 'checklists', used: usage.checklists, max: plan.maxWorkflows },
+    { label: 'active crew', used: usage.crew, max: plan.value.maxEmployees },
+    { label: 'sign-ins and open invites', used: usage.users, max: plan.value.maxUsers },
+    { label: 'shifts this month', used: usage.shifts, max: plan.value.maxShiftsPerMonth },
+    { label: 'checklists', used: usage.checklists, max: plan.value.maxWorkflows },
   ]
 })
 const buyable = computed(() => data.value?.enabled && !user.value?.demo)
@@ -21,12 +20,21 @@ async function go(path: '/api/billing/checkout' | '/api/billing/portal', planId?
   const reply = await save(() => $fetch<{ url: string }>(path, { method: 'POST', body: planId ? { planId } : undefined }))
   if (reply) location.assign(reply.url)
 }
+
+// stripe's checkout sends people back to this address, but anyone can type it, and stripe may
+// tell the server a little later. so the page says what the server knows, and keeps asking
+const fromCheckout = useRoute().query.paid !== undefined
+let asking: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  if (fromCheckout) asking = setInterval(() => data.value?.paid ? clearInterval(asking) : void refresh(), 4000)
+})
+onBeforeUnmount(() => clearInterval(asking))
 </script>
 
 <template>
   <LoadState :pending="!data" :error="error" @retry="refresh()">
-    <p v-if="route.query.paid" class="mb-5 border-l-4 border-accent bg-accent-soft px-3 py-2" role="status">
-      thanks, the payment went through. the plan changes here as soon as stripe tells us, usually within a minute.
+    <p v-if="fromCheckout && buyable" class="mb-5 border-l-4 border-accent bg-accent-soft px-3 py-2" role="status">
+      {{ data!.paid ? `you're on the ${plan!.name} plan now.` : 'stripe hasn\'t confirmed a payment yet. this page changes by itself when it does.' }}
     </p>
     <SettingsBlock title="what you use" :about="data!.renewsAt ? `renews ${new Date(data!.renewsAt).toLocaleDateString(undefined, { dateStyle: 'medium' })}` : ''">
       <table class="grid-table">
@@ -44,11 +52,11 @@ async function go(path: '/api/billing/checkout' | '/api/billing/portal', planId?
     </SettingsBlock>
     <SettingsBlock title="plan">
       <ul class="panel">
-        <li v-for="plan in data!.plans" :key="plan.id" class="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
-          <span class="mr-auto"><span class="font-medium">{{ plan.name }}</span>{{ plan.price ? `, $${plan.price} a month` : '' }}
-            <span class="note block">{{ plan.maxEmployees.toLocaleString() }} crew, {{ plan.maxUsers.toLocaleString() }} sign-ins, {{ plan.maxShiftsPerMonth.toLocaleString() }} shifts a month</span></span>
-          <span v-if="plan.id === data!.current" class="tag tag-on">yours</span>
-          <button v-else-if="buyable && plan.price && !data!.paid" class="btn" :disabled="busy" @click="go('/api/billing/checkout', plan.id)">
+        <li v-for="offer in data!.plans" :key="offer.id" class="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
+          <span class="mr-auto"><span class="font-medium">{{ offer.name }}</span>{{ offer.price ? `, $${offer.price} a month` : '' }}
+            <span class="note block">{{ offer.maxEmployees.toLocaleString() }} crew, {{ offer.maxUsers.toLocaleString() }} sign-ins, {{ offer.maxShiftsPerMonth.toLocaleString() }} shifts a month</span></span>
+          <span v-if="offer.id === data!.current" class="tag tag-on">yours</span>
+          <button v-else-if="buyable && offer.price && !data!.paid" class="btn" :disabled="busy" @click="go('/api/billing/checkout', offer.id)">
             switch
           </button>
         </li>

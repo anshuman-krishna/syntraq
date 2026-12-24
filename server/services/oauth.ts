@@ -3,6 +3,7 @@ import type { H3Event } from 'h3'
 import { deleteCookie, getCookie, setCookie } from 'h3'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
+import { oauthProblem, type OauthProblem } from '../../shared/oauth'
 import { db } from '../db/client'
 import { oauthAccounts, users } from '../db/schema'
 import { newId, newToken, sameString } from '../utils/crypto'
@@ -47,6 +48,11 @@ function credentials(provider: Provider) {
   return { clientId, clientSecret, ...urls }
 }
 
+// the callback answers a browser tab, so it needs to know which problem this was, not only that there was one
+export function refuse(problem: OauthProblem): never {
+  fail(400, oauthProblem(problem), { problem })
+}
+
 const COOKIE = 'syntraq_oauth'
 const COOKIE_PATH = '/api/auth/oauth'
 const flow = z.object({ provider: z.string(), state: z.string(), nonce: z.string(), verifier: z.string(), linkTo: z.string().nullable() })
@@ -89,13 +95,20 @@ const claims = z.object({
 })
 export type Identity = z.infer<typeof claims>
 
-export async function finishOauth(event: H3Event, provider: Provider, query: { code?: string | undefined, state?: string | undefined }) {
+export const callbackQuery = z.object({
+  code: z.string().max(4000).optional(), state: z.string().max(200).optional(), error: z.string().max(200).optional(),
+})
+
+export async function finishOauth(event: H3Event, provider: Provider, query: z.infer<typeof callbackQuery>) {
   const { token, clientId, clientSecret } = credentials(provider)
   const stored = getCookie(event, COOKIE)
   deleteCookie(event, COOKIE, { path: COOKIE_PATH })
   const pending = flow.safeParse(parseJson(stored))
-  if (!pending.success || pending.data.provider !== provider || !query.code || !query.state || !sameString(pending.data.state, query.state)) {
-    fail(400, 'that sign-in expired. try again')
+  if (!pending.success || pending.data.provider !== provider || !query.state || !sameString(pending.data.state, query.state)) refuse('expired')
+  if (query.error === 'access_denied') refuse('cancelled')
+  if (!query.code) {
+    log.warn('oauth sign-in refused', { provider, reason: query.error })
+    refuse('refused')
   }
 
   const response = await fetch(token, {
@@ -113,7 +126,7 @@ export async function finishOauth(event: H3Event, provider: Provider, query: { c
   })
   if (!response.ok) {
     log.warn('oauth token exchange refused', { provider, status: response.status })
-    fail(502, `${provider} didn't accept that sign-in. try again`)
+    refuse('refused')
   }
 
   // the token came straight from the provider over tls, so openid connect lets the
@@ -122,9 +135,7 @@ export async function finishOauth(event: H3Event, provider: Provider, query: { c
   const payload = idToken?.split('.')[1] ?? ''
   const identity = claims.safeParse(parseJson(Buffer.from(payload, 'base64url').toString('utf8')))
   if (!identity.success || identity.data.aud !== clientId || identity.data.exp * 1000 < Date.now()
-    || !sameString(identity.data.nonce, pending.data.nonce)) {
-    fail(400, 'that sign-in couldn\'t be checked. try again')
-  }
+    || !sameString(identity.data.nonce, pending.data.nonce)) refuse('unchecked')
   return { identity: identity.data, linkTo: pending.data.linkTo }
 }
 
@@ -136,15 +147,13 @@ export function userForIdentity(provider: Provider, identity: Identity) {
     .innerJoin(users, eq(users.id, oauthAccounts.userId))
     .where(and(eq(oauthAccounts.provider, provider), eq(oauthAccounts.providerAccountId, identity.sub))).get()
   if (linked) {
-    if (linked.user.disabledAt) fail(403, 'this account has been switched off')
+    if (linked.user.disabledAt) refuse('switched-off')
     return linked.user
   }
 
   const email = identity.email?.trim().toLowerCase()
-  if (!email || (provider === 'google' && !identity.email_verified)) fail(403, `${provider} didn't share a confirmed email address`)
-  if (findUserByEmail(email)) {
-    fail(409, `there's already an account for ${email}. sign in with its password, then connect ${provider} in settings`)
-  }
+  if (!email || (provider === 'google' && !identity.email_verified)) refuse('no-address')
+  if (findUserByEmail(email)) refuse('taken')
   const name = identity.name?.trim().slice(0, 100) || email.split('@')[0]!
   const user = createCompany({ name, email, companyName: `${name}'s company`, passwordHash: null })
   insertLink(user.id, provider, identity)
@@ -158,7 +167,7 @@ function insertLink(userId: string, provider: Provider, identity: Identity) {
 export function linkIdentity(user: SessionUser, provider: Provider, identity: Identity) {
   const existing = db.select().from(oauthAccounts)
     .where(and(eq(oauthAccounts.provider, provider), eq(oauthAccounts.providerAccountId, identity.sub))).get()
-  if (existing && existing.userId !== user.id) fail(409, `that ${provider} account belongs to someone else here`)
+  if (existing && existing.userId !== user.id) refuse('not-yours')
   if (!existing) insertLink(user.id, provider, identity)
 }
 
