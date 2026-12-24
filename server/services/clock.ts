@@ -1,20 +1,25 @@
 import { and, eq, ne } from 'drizzle-orm'
 import { db } from '../db/client'
-import { employees, shifts, vehicles } from '../db/schema'
+import { shifts, vehicles } from '../db/schema'
 import { fail } from '../utils/fail'
 import type { SessionUser } from '../utils/session'
 import { can } from '../../shared/access'
+import { canStart } from '../../shared/roster'
+import { minutesNowIn, span } from '../../shared/time'
 import { emit } from './events'
 import { broadcast } from './live'
-import { findShift, updateShift } from './roster'
+import { crewIdsOf, findShift, updateShift } from './roster'
 
 // starting and finishing a shift is the one roster change crew can make for themselves
 export function clock(user: SessionUser, shiftId: string, action: 'start' | 'finish') {
   const shift = findShift(user.companyId, shiftId) ?? fail(404, 'that shift was deleted')
-  const person = db.select().from(employees).where(eq(employees.id, shift.employeeId)).get()!
-  if (person.email.toLowerCase() !== user.email && !can(user.role, 'roster:edit')) fail(403, 'that isn\'t your shift')
+  if (!can(user.role, 'roster:edit') && !crewIdsOf(user).includes(shift.employeeId)) fail(403, 'that isn\'t your shift')
   if (shift.status !== (action === 'start' ? 'scheduled' : 'active')) {
     fail(409, action === 'start' ? `that shift is already ${shift.status}` : 'that shift hasn\'t been started')
+  }
+  const now = minutesNowIn(user.timezone)
+  if (action === 'start' && !canStart(shift, now)) {
+    fail(409, now < span(shift).start ? 'a shift can be started from two hours before it begins' : 'that shift is already over')
   }
   const result = updateShift(user, shiftId, shift.version, { status: action === 'start' ? 'active' : 'completed' })
   if (shift.vehicleId) setVehicleFromShift(user.companyId, shift.vehicleId, action, shiftId)

@@ -1,12 +1,16 @@
 <script setup lang="ts">
-import type { Shift } from '#shared/roster'
+import { canStart, type Shift } from '#shared/roster'
+import { minutesNowIn } from '#shared/time'
 
 // the server decides whose shift it is. this only shows up when it could be yours.
-const { shift, mine = undefined } = defineProps<{ shift: Pick<Shift, 'id' | 'status' | 'date' | 'employeeId'>, mine?: boolean }>()
+const { shift, mine = undefined } = defineProps<{ shift: Pick<Shift, 'id' | 'status' | 'date' | 'startTime' | 'endTime'>, mine?: boolean }>()
 const emit = defineEmits<{ done: [] }>()
-const { may } = useViewer()
+const { user, may } = useViewer()
 const { show, fail } = useToast()
-const action = computed(() => shift.status === 'scheduled' ? 'start' : shift.status === 'active' ? 'finish' : null)
+const action = computed(() => {
+  if (shift.status === 'active') return 'finish'
+  return shift.status === 'scheduled' && canStart(shift, minutesNowIn(user.value?.timezone ?? 'UTC')) ? 'start' : null
+})
 
 async function clock() {
   try {

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { db } from '../../server/db/client'
-import { shifts, subscriptions, users } from '../../server/db/schema'
+import { employees, shifts, subscriptions, users } from '../../server/db/schema'
 import { newId } from '../../server/utils/crypto'
 import { resetLimits } from '../../server/utils/limit'
 import type { Conflict, Shift } from '../../shared/roster'
@@ -213,6 +213,38 @@ describe('the crew\'s side', () => {
     expect(await truckStatus()).toBe('available')
   })
 
+  it('won\'t let a shift start hours early or after it was due to end', async () => {
+    const { client, email } = await newMember(server.url, companyId, 'operator')
+    const mine = await idOf(admin.post('/api/crew', crewInput('Cal', { email })))
+    const today = todayIn('UTC')
+    const start = async (date: string) => {
+      const { body: { shift: made } } = await add({ employeeId: mine, date, startTime: '08:00', endTime: '16:00' })
+      return (await client.post(`/api/shifts/${made.id}/clock`, { action: 'start' })).body.message
+    }
+    expect(await start(addDays(today, 3))).toBe('a shift can be started from two hours before it begins')
+    expect(await start(addDays(today, -3))).toBe('that shift is already over')
+  })
+
+  it('tells people about clashes and short rest on their own shifts, and planners about everyone\'s', async () => {
+    const { client, email } = await newMember(server.url, companyId, 'operator')
+    const { client: manager } = await newMember(server.url, companyId, 'manager')
+    // v1 kept addresses as they were typed
+    const mine = await idOf(admin.post('/api/crew', crewInput('Cal', { email })))
+    db.update(employees).set({ email: email.toUpperCase() }).where(eq(employees.id, mine)).run()
+    const next = addDays(weekStart(todayIn('UTC')), 8)
+    for (const employeeId of [mine, ana]) {
+      await add({ employeeId, date: next, startTime: '14:00', endTime: '23:00' })
+      await add({ employeeId, date: addDays(next, 1), startTime: '05:00', endTime: '12:00' })
+    }
+    const told = async (who: Client) => (await who.get<{ conflicts: Conflict[] }>('/api/today')).body.conflicts.map(conflict => conflict.message.split(' ')[0]).sort()
+    expect(await told(manager)).toEqual(['Ana', 'Cal'])
+    expect(await told(client)).toEqual(['Cal'])
+    expect((await client.get(`/api/roster?from=${next}&to=${next}`)).body).toMatchObject({ me: [mine] })
+    expect((await manager.get(`/api/roster?from=${next}&to=${next}`)).body).toMatchObject({ me: [] })
+    const { client: stranger } = await newMember(server.url, companyId, 'operator')
+    expect(await told(stranger)).toEqual([])
+  })
+
   it('tells them when their shift moves, unless they turned that off', async () => {
     const { client, email } = await newMember(server.url, companyId, 'operator')
     const mine = await idOf(admin.post('/api/crew', crewInput('Cal', { email })))
@@ -256,6 +288,7 @@ it('reports hours, nights and days out', async () => {
   const { body } = await admin.get(`/api/reports/hours?from=${MONDAY}&to=${addDays(MONDAY, 6)}`)
   expect(body).toMatchObject({
     perCrew: [{ name: 'Ana', shifts: 2, rostered: 18, worked: 8, nights: 1, weekends: 1 }],
+    idle: ['Ben'],
     perVehicle: [{ name: 'Truck 1', daysOut: 1, crewHours: 10 }],
   })
 })

@@ -4,8 +4,8 @@ import { fromBase32, toBase32, totp } from '../server/services/mfa'
 import { csvCell } from '../server/services/exports'
 import { seal, unseal } from '../server/utils/crypto'
 import { isPublicAddress } from '../server/utils/outbound'
-import { conflictWindow, findConflicts, type RosterFacts, type Shift } from '../shared/roster'
-import { addDays, shiftHours, span, weekStart } from '../shared/time'
+import { canStart, conflictWindow, findConflicts, type RosterFacts, type Shift } from '../shared/roster'
+import { addDays, dayNumber, shiftHours, span, weekStart } from '../shared/time'
 
 const facts: RosterFacts = {
   crew: [{ id: 'ana', name: 'Ana', role: 'driver', status: 'active' }, { id: 'ben', name: 'Ben', role: 'driver', status: 'active' }, { id: 'gone', name: 'Gus', role: 'driver', status: 'inactive' }],
@@ -84,6 +84,12 @@ describe('totp', () => {
     expect(fromBase32(toBase32(bytes))).toEqual(bytes)
     expect(toBase32(Buffer.from('foobar'))).toBe('MZXW6YTBOI')
   })
+})
+
+it('opens a shift two hours before it begins and closes it when it ends, across midnight', () => {
+  const night = shift('ana', '2026-06-01', '22:00', '06:00')
+  const at = (date: string, hours: number) => canStart(night, dayNumber(date) * 1440 + hours * 60)
+  expect([at('2026-06-01', 19.9), at('2026-06-01', 20), at('2026-06-02', 5.9), at('2026-06-02', 6)]).toEqual([false, true, true, false])
 })
 
 describe('outbound addresses', () => {

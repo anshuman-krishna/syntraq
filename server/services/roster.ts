@@ -3,7 +3,9 @@ import { db } from '../db/client'
 import { companies, employees, maintenanceRecords, savedViews, shiftChanges, shifts, shiftTemplates, users, vehicles } from '../db/schema'
 import { newId } from '../utils/crypto'
 import { fail } from '../utils/fail'
-import { conflictsFor, conflictWindow, type Conflict, type RosterFacts, type Shift } from '../../shared/roster'
+import type { SessionUser } from '../utils/session'
+import { can } from '../../shared/access'
+import { conflictsFor, conflictsOf, conflictWindow, findConflicts, type Conflict, type RosterFacts, type Shift } from '../../shared/roster'
 import { addDays, daysBetween, formatDay, weekday } from '../../shared/time'
 import { owned, type Actor } from './actor'
 import { broadcast } from './live'
@@ -45,6 +47,19 @@ function facts(companyId: string, from: string, to: string): RosterFacts {
 export function loadRoster(companyId: string, from: string, to: string) {
   const window = conflictWindow(from, to)
   return { shifts: shiftsBetween(companyId, window.from, window.to), ...facts(companyId, window.from, window.to) }
+}
+
+// the crew entries with this person's email address on them. nothing stops there being two.
+export function crewIdsOf(user: Pick<SessionUser, 'companyId' | 'email'>): string[] {
+  return db.select({ id: employees.id }).from(employees)
+    .where(and(eq(employees.companyId, user.companyId), eq(sql`lower(${employees.email})`, user.email))).all().map(row => row.id)
+}
+
+// someone who can't change the roster is only told about their own shifts. how little
+// rest a colleague gets is between them and whoever plans the week.
+export function conflictsSeenBy(user: SessionUser, roster: RosterFacts & { shifts: Shift[] }): Conflict[] {
+  const found = findConflicts(roster.shifts, roster)
+  return can(user.role, 'roster:edit') ? found : conflictsOf(crewIdsOf(user), found, roster.shifts)
 }
 
 type Fields = Omit<Shift, 'id' | 'version'>

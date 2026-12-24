@@ -1,10 +1,10 @@
 import { asc, eq } from 'drizzle-orm'
 import { db } from '../db/client'
-import { employees, vehicles } from '../db/schema'
+import { vehicles } from '../db/schema'
 import type { SessionUser } from '../utils/session'
-import { findConflicts, type Shift } from '../../shared/roster'
+import type { Shift } from '../../shared/roster'
 import { addDays, daysBetween, minutesNowIn, shiftHours, span, todayIn, weekStart } from '../../shared/time'
-import { loadRoster } from './roster'
+import { conflictsSeenBy, crewIdsOf, loadRoster } from './roster'
 
 // what a dispatcher wants to know on opening the app
 export function today(user: SessionUser) {
@@ -20,8 +20,7 @@ export function today(user: SessionUser) {
     ...shift, crewName: crew.get(shift.employeeId)?.name ?? '', vehicleName: shift.vehicleId ? vehicle.get(shift.vehicleId)?.name ?? null : null,
   })
 
-  const me = db.select({ id: employees.id, email: employees.email }).from(employees).where(eq(employees.companyId, user.companyId)).all()
-    .find(person => person.email.toLowerCase() === user.email)
+  const me = crewIdsOf(user)
   const ofDay = live.filter(shift => shift.date === date || (shift.date === addDays(date, -1) && span(shift).end > now))
   return {
     date,
@@ -29,12 +28,12 @@ export function today(user: SessionUser) {
     now,
     shifts: ofDay.map(view),
     late: ofDay.filter(shift => shift.status === 'scheduled' && span(shift).start < now).map(shift => shift.id),
-    conflicts: findConflicts(roster.shifts, roster).filter(conflict => conflict.date >= weekStart(date) && conflict.date <= until),
+    conflicts: conflictsSeenBy(user, roster).filter(conflict => conflict.date >= weekStart(date) && conflict.date <= until),
     out: roster.vehicles.filter(v => !v.retired && v.status === 'maintenance').map(({ id, name }) => ({ id, name })),
     inspections: roster.vehicles.filter(v => !v.retired && v.inspectionDue && v.inspectionDue <= addDays(date, 30))
       .map(({ id, name, inspectionDue }) => ({ id, name, due: inspectionDue!, days: daysBetween(date, inspectionDue!) }))
       .sort((a, b) => a.days - b.days),
-    mine: me ? live.filter(shift => shift.employeeId === me.id && shift.status !== 'completed' && span(shift).end > now).slice(0, 5).map(view) : [],
+    mine: live.filter(shift => me.includes(shift.employeeId) && shift.status !== 'completed' && span(shift).end > now).slice(0, 5).map(view),
     setUp: { crew: roster.crew.length > 0, vehicles: roster.vehicles.length > 0, shifts: live.length > 0 },
   }
 }
@@ -56,16 +55,14 @@ export function hoursReport(companyId: string, from: string, to: string) {
     }
   }).filter(row => row.shifts > 0).sort((a, b) => b.rostered - a.rostered)
 
+  const busy = new Set(perCrew.map(row => row.id))
+  const idle = crew.filter(person => person.status === 'active' && !busy.has(person.id)).map(person => person.name)
+
   const perVehicle = fleet.filter(v => !v.retired).map((v) => {
     const booked = inRange.filter(shift => shift.vehicleId === v.id)
     const out = new Set(booked.map(shift => shift.date)).size
     return { id: v.id, name: v.name, daysOut: out, share: out / days, crewHours: booked.reduce((sum, shift) => sum + shiftHours(shift), 0) }
   }).sort((a, b) => b.daysOut - a.daysOut)
 
-  const perDay = Array.from({ length: days }, (_, i) => {
-    const date = addDays(from, i)
-    const own = inRange.filter(shift => shift.date === date)
-    return { date, shifts: own.length, hours: own.reduce((sum, shift) => sum + shiftHours(shift), 0) }
-  })
-  return { from, to, days, perCrew, perVehicle, perDay }
+  return { from, to, days, perCrew, idle, perVehicle }
 }

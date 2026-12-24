@@ -3,6 +3,8 @@ import { eq } from 'drizzle-orm'
 import { db } from '../../server/db/client'
 import { invites, subscriptions, users } from '../../server/db/schema'
 import * as email from '../../server/services/email'
+import type { UserRole } from '../../shared/access'
+import { addDays, todayIn } from '../../shared/time'
 import { newId } from '../../server/utils/crypto'
 import { resetLimits } from '../../server/utils/limit'
 import { Client, crewInput, idOf, newCompany, newMember, PASSWORD, startServer, vehicleInput } from '../server'
@@ -136,14 +138,15 @@ describe('talk', () => {
   })
 
   it('tells the others on a thread', async () => {
-    const truck = await idOf(admin.post('/api/fleet/vehicles', vehicleInput('Truck 1')))
+    const employeeId = await idOf(admin.post('/api/crew', crewInput('Ana')))
+    const { body: { shift } } = await admin.post<{ shift: { id: string } }>('/api/shifts', { employeeId, date: '2026-06-01', startTime: '08:00', endTime: '16:00' })
     const { client } = await newMember(server.url, companyId, 'operator')
-    const about = { entityType: 'vehicle', entityId: truck }
-    await admin.post('/api/comments', { ...about, content: 'pulls left' })
-    const id = await idOf(client.post('/api/comments', { ...about, content: 'tire pressure, sorted' }))
-    expect((await admin.get('/api/notifications')).body).toMatchObject({ items: [{ type: 'comment', message: 'tire pressure, sorted' }] })
+    const shiftId = shift.id
+    await admin.post('/api/comments', { shiftId, content: 'gate code is 4417' })
+    const id = await idOf(client.post('/api/comments', { shiftId, content: 'got it' }))
+    expect((await admin.get('/api/notifications')).body).toMatchObject({ items: [{ type: 'comment', message: 'got it', link: `/roster?date=2026-06-01&shift=${shiftId}` }] })
     await admin.patch(`/api/comments/${id}`, { resolved: true })
-    expect((await client.get<{ resolved: boolean }[]>(`/api/comments?entityType=vehicle&entityId=${truck}`)).body.map(comment => comment.resolved)).toEqual([false, true])
+    expect((await client.get<{ resolved: boolean }[]>(`/api/comments?shiftId=${shiftId}`)).body.map(comment => comment.resolved)).toEqual([false, true])
   })
 })
 
@@ -193,6 +196,14 @@ describe('the assistant', () => {
     const prompt = rosterForPrompt({ ...user, companyName: 'Acme', timezone: 'UTC', demo: false, sessionId: '' })
     expect(prompt).toContain('Ana')
     for (const secret of ['ana.private', '555-7777', crew, companyId]) expect(prompt).not.toContain(secret)
+
+    const today = todayIn('UTC')
+    await admin.post('/api/shifts', { employeeId: crew, date: addDays(today, 1), startTime: '14:00', endTime: '23:00' })
+    await admin.post('/api/shifts', { employeeId: crew, date: addDays(today, 2), startTime: '05:00', endTime: '12:00' })
+    const conflictsFor = (role: UserRole) =>
+      (JSON.parse(rosterForPrompt({ ...user, email: 'someone@example.com', role, companyName: 'Acme', timezone: 'UTC', demo: false, sessionId: '' })) as { conflicts: string[] }).conflicts
+    expect(conflictsFor('manager')).toHaveLength(1)
+    expect(conflictsFor('operator')).toEqual([])
   })
 })
 

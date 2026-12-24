@@ -1,4 +1,4 @@
-import { conflictsFor, findConflicts, type Conflict, type RosterFacts, type Shift } from '#shared/roster'
+import { conflictsOf, findConflicts, type Conflict, type RosterFacts, type Shift } from '#shared/roster'
 import { addDays, weekStart } from '#shared/time'
 
 export type ShiftFields = Omit<Shift, 'id' | 'version'>
@@ -44,15 +44,24 @@ export const useRoster = defineStore('roster', () => {
   const week = ref('')
   const shifts = ref<Shift[]>([])
   const facts = shallowRef<RosterFacts>({ crew: [], vehicles: [], shopVisits: [], rules: { minRestHours: 10, maxWeekHours: 60 } })
+  // the viewer's own crew entries
+  const me = shallowRef<string[]>([])
   const loaded = ref(false)
   const error = shallowRef<unknown>(null)
+  const { may } = useViewer()
 
-  const conflicts = computed(() => findConflicts(shifts.value, facts.value)
+  // the same rule as conflictsSeenBy() on the server
+  function conflictsIn(list: Shift[]) {
+    const found = findConflicts(list, facts.value)
+    return may('roster:edit') ? found : conflictsOf(me.value, found, list)
+  }
+  const conflicts = computed(() => conflictsIn(shifts.value)
     .filter(conflict => weekStart(conflict.date) === week.value))
   const problems = computed(() => problemsByShift(conflicts.value))
   const crewById = computed(() => new Map(facts.value.crew.map(person => [person.id, person])))
   const vehicleById = computed(() => new Map(facts.value.vehicles.map(vehicle => [vehicle.id, vehicle])))
-  const check = (shift: Shift) => conflictsFor(shift, shifts.value, facts.value)
+  const check = (shift: Shift) => conflictsIn([...shifts.value.filter(other => other.id !== shift.id), shift])
+    .filter(conflict => conflict.shiftIds.includes(shift.id))
 
   let latest = 0
   async function load(date = week.value) {
@@ -62,10 +71,11 @@ export const useRoster = defineStore('roster', () => {
     week.value = monday
     error.value = null
     try {
-      const { shifts: found, ...rest } = await $fetch('/api/roster', { query: { from: monday, to: addDays(monday, 6) } })
+      const { shifts: found, me: own, ...rest } = await $fetch('/api/roster', { query: { from: monday, to: addDays(monday, 6) } })
       if (mine !== latest) return
       shifts.value = found
       facts.value = rest
+      me.value = own
       loaded.value = true
     } catch (cause) {
       if (mine === latest) error.value = cause
@@ -136,6 +146,6 @@ export const useRoster = defineStore('roster', () => {
 
   return {
     week, shifts, facts, loaded, error, conflicts, problems, crewById, vehicleById, undoable, redoable,
-    check, load, create, update, remove, undo, redo, fill,
+    check, conflictsIn, load, create, update, remove, undo, redo, fill,
   }
 })

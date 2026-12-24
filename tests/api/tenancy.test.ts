@@ -39,7 +39,7 @@ beforeAll(async () => {
   const checklist = { name: CANARY, steps: [{ name: 'tires' }] }
   ids.checklist = await idOf(admin.post('/api/checklists', checklist))
   ids.run = await idOf(admin.post('/api/checklists/runs', { workflowId: ids.checklist }))
-  ids.comment = await idOf(admin.post('/api/comments', { entityType: 'shift', entityId: ids.shift, content: CANARY }))
+  ids.comment = await idOf(admin.post('/api/comments', { shiftId: ids.shift, content: CANARY }))
   ids.approval = await idOf(manager.client.post('/api/approvals', { entityType: 'shift', entityId: ids.shift, assignedTo: a.userId, note: CANARY }))
   ids.key = await idOf(admin.post('/api/api-keys', { name: CANARY, scopes: ['shifts'] }))
   const webhook = { url: 'https://example.com/canary', eventTypes: ['shift.created'] }
@@ -100,7 +100,7 @@ it('refuses to build on something from another company', async () => {
     ['/api/shift-templates', { name: 'x', employeeId: ids.crew, startTime: '08:00', endTime: '16:00', weekdays: [1] }],
     ['/api/fleet/maintenance', { vehicleId: ids.vehicle, type: 'service', date: '2026-03-02' }],
     ['/api/checklists/runs', { workflowId: ids.checklist }],
-    ['/api/comments', { entityType: 'shift', entityId: ids.shift, content: 'x' }],
+    ['/api/comments', { shiftId: ids.shift, content: 'x' }],
     ['/api/approvals', { entityType: 'shift', entityId: ids.shift, assignedTo: b.userId, note: null }],
     ['/api/roster/undo', { changeIds: [ids.change] }],
   ]
@@ -111,7 +111,7 @@ it('refuses to build on something from another company', async () => {
 it('shows none of company a in any list company b can read', async () => {
   const query: Record<string, string> = {
     '/api/roster': '?from=2026-03-01&to=2026-03-31', '/api/roster/changes': '?from=2026-03-01&to=2026-03-31', '/api/reports/hours': '?from=2026-03-01&to=2026-03-31',
-    '/api/search': `?q=${CANARY}`, '/api/messages': '?channelId=general', '/api/comments': `?entityType=shift&entityId=${ids.shift}`,
+    '/api/search': `?q=${CANARY}`, '/api/messages': '?channelId=general', '/api/comments': `?shiftId=${ids.shift}`,
   }
   const lists = server.routes.filter(route => route.method === 'GET' && !route.path.includes(':') && typeof route.access === 'string' && route.file !== 'live.get.ts')
   for (const route of lists) {

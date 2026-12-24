@@ -56,12 +56,12 @@ const dueText = (days: number) => days < 0 ? `ran out ${plural(-days, 'day')} ag
               your shifts
             </h2>
             <ul class="panel">
-              <li v-for="(shift, index) in data!.mine" :key="shift.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2.5 last:border-0">
+              <li v-for="shift in data!.mine" :key="shift.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2.5 last:border-0">
                 <span class="mr-auto">
                   <span class="font-medium">{{ shift.date === data!.date ? 'today' : formatDay(shift.date) }}, {{ timeRange(shift) }}</span>
                   <span class="block text-ink-2">{{ shift.vehicleName ?? 'no vehicle' }}<template v-if="shift.notes">. {{ shift.notes }}</template></span>
                 </span>
-                <ClockButton v-if="shift.status === 'active' || (index === 0 && shift.date === data!.date)" :shift="shift" mine @done="refresh()" />
+                <ClockButton :shift="shift" mine @done="refresh()" />
               </li>
             </ul>
           </section>
@@ -117,9 +117,9 @@ const dueText = (days: number) => days < 0 ? `ran out ${plural(-days, 'day')} ag
         </div>
 
         <div class="flex flex-col gap-5">
-          <section aria-labelledby="problems">
+          <section v-if="may('roster:edit') || data!.conflicts.length" aria-labelledby="problems">
             <h2 id="problems" class="mb-2 text-base">
-              to sort out before {{ formatDay(data!.until) }}
+              {{ may('roster:edit') ? `to sort out by ${formatDay(data!.until)}` : 'about your shifts' }}
             </h2>
             <ul v-if="data!.conflicts.length" class="panel">
               <li v-for="conflict in data!.conflicts" :key="conflict.kind + conflict.shiftIds" class="border-b border-line last:border-0">

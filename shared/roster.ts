@@ -188,6 +188,21 @@ export function conflictsFor(shift: Shift, shifts: Shift[], facts: RosterFacts):
     .filter(conflict => conflict.shiftIds.includes(shift.id))
 }
 
+// the ones that touch a shift of any of these people
+export function conflictsOf(crewIds: string[], conflicts: Conflict[], shifts: Shift[]): Conflict[] {
+  const own = new Set(shifts.filter(shift => crewIds.includes(shift.employeeId)).map(shift => shift.id))
+  return conflicts.filter(conflict => conflict.shiftIds.some(id => own.has(id)))
+}
+
+// how long before a shift begins someone can clock in, in minutes
+export const START_EARLY = 120
+
+// `now` is minutesNowIn() the company's timezone
+export function canStart(shift: Pick<Shift, 'date' | 'startTime' | 'endTime'>, now: number): boolean {
+  const { start, end } = span(shift)
+  return now >= start - START_EARLY && now < end
+}
+
 // the dates that have to be loaded to judge a change on `date`
 export function conflictWindow(from: string, to = from): { from: string, to: string } {
   return { from: addDays(weekStart(from), -1), to: addDays(weekStart(to), 7) }

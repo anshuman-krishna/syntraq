@@ -106,6 +106,7 @@ export const viewBody = z.object({
   filters: z.object({
     search: z.string().max(100).optional(),
     role: z.enum(CREW_ROLES).optional(),
+    status: z.enum(SHIFT_STATUSES).optional(),
     rows: z.enum(['crew', 'vehicles']).optional(),
     conflictsOnly: z.boolean().optional(),
   }),
@@ -131,8 +132,7 @@ export const runStepBody = z.object({
 export const CHANNELS = ['general', 'dispatch', 'shop'] as const
 export const messageBody = z.object({ channelId: z.enum(CHANNELS), content: text(2000) })
 export const messagesQuery = z.object({ channelId: z.enum(CHANNELS), before: z.coerce.number().int().positive().optional() })
-export const COMMENT_ENTITIES = ['shift', 'vehicle', 'workflow'] as const
-export const commentQuery = z.object({ entityType: z.enum(COMMENT_ENTITIES), entityId: id })
+export const commentQuery = z.object({ shiftId: id })
 export const commentBody = commentQuery.extend({ content: text(1000) })
 export const approvalBody = z.object({
   entityType: z.enum(['shift', 'maintenance']),

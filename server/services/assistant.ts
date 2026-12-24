@@ -3,9 +3,8 @@ import { env } from '../utils/env'
 import { fail } from '../utils/fail'
 import { log } from '../utils/log'
 import type { SessionUser } from '../utils/session'
-import { findConflicts } from '../../shared/roster'
 import { addDays, shiftHours, todayIn } from '../../shared/time'
-import { loadRoster } from './roster'
+import { conflictsSeenBy, loadRoster } from './roster'
 
 export interface Turn {
   role: 'user' | 'assistant'
@@ -39,7 +38,7 @@ export function rosterForPrompt(user: SessionUser): string {
       crew: crew.get(shift.employeeId), vehicle: shift.vehicleId && vehicles.get(shift.vehicleId), date: shift.date,
       start: shift.startTime, end: shift.endTime, hours: shiftHours(shift), status: shift.status, notes: shift.notes,
     })),
-    conflicts: findConflicts(roster.shifts, roster).filter(conflict => within(conflict.date)).map(conflict => conflict.message),
+    conflicts: conflictsSeenBy(user, roster).filter(conflict => within(conflict.date)).map(conflict => conflict.message),
   })
 }
 

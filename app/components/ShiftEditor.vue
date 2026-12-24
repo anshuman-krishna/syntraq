@@ -134,7 +134,7 @@ onMounted(() => root.value?.querySelector<HTMLElement>('select, input')?.focus({
           ask for a sign-off
         </button>
       </div>
-      <CommentThread v-if="tab === 'talk'" entity-type="shift" :entity-id="shift.id" class="border-t border-line px-3 py-3" />
+      <CommentThread v-if="tab === 'talk'" :shift-id="shift.id" class="border-t border-line px-3 py-3" />
       <ol v-if="tab === 'history'" class="border-t border-line px-3 py-2">
         <li v-if="!past.length" class="text-ink-2">
           no changes on record. it was made before history was kept.

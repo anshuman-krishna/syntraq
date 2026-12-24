@@ -114,6 +114,10 @@ function csv() {
           </table>
         </div>
 
+        <p v-if="data!.idle.length" class="mt-2 text-ink-2">
+          no shifts in these dates: {{ data!.idle.join(', ') }}
+        </p>
+
         <h2 v-if="data!.perVehicle.length" class="mb-2 mt-8 text-base">
           how often each vehicle went out
         </h2>

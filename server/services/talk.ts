@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, lt } from 'drizzle-orm'
 import { db } from '../db/client'
-import { comments, messages, shifts, vehicles, workflows } from '../db/schema'
+import { comments, messages } from '../db/schema'
 import { newId } from '../utils/crypto'
 import { fail } from '../utils/fail'
 import { owned, type Actor } from './actor'
 import { broadcast } from './live'
 import { notify } from './notifications'
+import { findShift } from './roster'
 
 const PAGE = 50
 
@@ -25,33 +26,25 @@ export function postMessage(actor: Actor, channelId: string, content: string) {
   return message
 }
 
-type Entity = 'shift' | 'vehicle' | 'workflow'
-const TABLES = { shift: shifts, vehicle: vehicles, workflow: workflows }
+// v1's table takes a comment on anything. the only thing people comment on is a shift.
+const onShift = (companyId: string, shiftId: string) =>
+  and(eq(comments.companyId, companyId), eq(comments.entityType, 'shift'), eq(comments.entityId, shiftId))
 
-function requireEntity(companyId: string, type: Entity, id: string) {
-  const table = TABLES[type]
-  if (!db.select({ id: table.id }).from(table).where(owned(table, companyId, id)).get()) fail(404, `that ${type} doesn't exist`)
-}
-
-export function listComments(companyId: string, entityType: Entity, entityId: string) {
+export function listComments(companyId: string, shiftId: string) {
   return db.select({
     id: comments.id, userId: comments.userId, userName: comments.userName, content: comments.content, resolved: comments.resolved, createdAt: comments.createdAt,
-  }).from(comments)
-    .where(and(eq(comments.companyId, companyId), eq(comments.entityType, entityType), eq(comments.entityId, entityId)))
-    .orderBy(asc(comments.createdAt)).limit(200).all()
+  }).from(comments).where(onShift(companyId, shiftId)).orderBy(asc(comments.createdAt)).limit(200).all()
 }
 
-export function postComment(actor: Actor, entityType: Entity, entityId: string, content: string) {
-  requireEntity(actor.companyId, entityType, entityId)
-  const others = new Set(listComments(actor.companyId, entityType, entityId).map(comment => comment.userId))
+export function postComment(actor: Actor, shiftId: string, content: string) {
+  const shift = findShift(actor.companyId, shiftId) ?? fail(404, 'that shift was deleted')
+  const others = new Set(listComments(actor.companyId, shiftId).map(comment => comment.userId))
   others.delete(actor.id)
   const id = newId()
-  db.insert(comments).values({ id, companyId: actor.companyId, entityType, entityId, userId: actor.id, userName: actor.name, content }).run()
+  db.insert(comments).values({ id, companyId: actor.companyId, entityType: 'shift', entityId: shiftId, userId: actor.id, userName: actor.name, content }).run()
   broadcast(actor.companyId, { type: 'changed', topic: 'comments', by: actor.id })
-  const shift = entityType === 'shift' ? db.select({ date: shifts.date }).from(shifts).where(eq(shifts.id, entityId)).get() : null
   notify(actor.companyId, [...others], {
-    type: 'comment', title: `${actor.name} replied`, message: content.slice(0, 140),
-    link: shift ? `/roster?date=${shift.date}&shift=${entityId}` : entityType === 'vehicle' ? '/fleet' : '/checklists',
+    type: 'comment', title: `${actor.name} replied`, message: content.slice(0, 140), link: `/roster?date=${shift.date}&shift=${shiftId}`,
   })
   return { id }
 }

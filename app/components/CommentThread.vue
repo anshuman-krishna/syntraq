@@ -1,13 +1,13 @@
 <script setup lang="ts">
-const { entityType, entityId } = defineProps<{ entityType: 'shift' | 'vehicle', entityId: string }>()
-const { data, refresh } = useFetch('/api/comments', { query: { entityType, entityId }, server: false, lazy: true })
+const { shiftId } = defineProps<{ shiftId: string }>()
+const { data, refresh } = useFetch('/api/comments', { query: { shiftId }, server: false, lazy: true })
 refreshOn(['comments'], refresh)
 const text = ref('')
 const { busy, error, save } = useSave()
 const { fail } = useToast()
 
 async function post() {
-  if (!await save(() => $fetch('/api/comments', { method: 'POST', body: { entityType, entityId, content: text.value } }))) return
+  if (!await save(() => $fetch('/api/comments', { method: 'POST', body: { shiftId, content: text.value } }))) return
   text.value = ''
   await refresh()
 }
@@ -20,7 +20,7 @@ async function resolve(id: string, resolved: boolean) {
 <template>
   <div>
     <p v-if="data && !data.length" class="mb-2 text-ink-2">
-      nobody has said anything about this {{ entityType }}.
+      nobody has said anything about this shift.
     </p>
     <ul>
       <li v-for="comment in data" :key="comment.id" class="mb-2" :class="comment.resolved && 'text-ink-3'">
