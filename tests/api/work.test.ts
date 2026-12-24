@@ -73,7 +73,7 @@ describe('the team', () => {
 })
 
 describe('checklists', () => {
-  it('runs a copy of the steps, wants a reason for a fail, and finishes itself', async () => {
+  it('runs a copy of the steps, wants a reason for a fail, and finishes once every step has an answer', async () => {
     const id = await idOf(admin.post('/api/checklists', { name: 'pre-trip', steps: [{ name: 'tires' }, { name: 'lights' }] }))
     const truck = await idOf(admin.post('/api/fleet/vehicles', vehicleInput('Truck 1')))
     const { client } = await newMember(server.url, companyId, 'operator')
@@ -84,11 +84,31 @@ describe('checklists', () => {
     expect((await tick({ step: 0, result: 'pass' })).body.completedAt).toBeNull()
     expect((await tick({ step: 1, result: 'fail' })).status).toBe(400)
     expect((await tick({ step: 7, result: 'pass' })).status).toBe(404)
-    const done = await tick({ step: 1, result: 'fail', note: 'left marker out' })
-    expect(done.body).toMatchObject({ failed: 1, vehicleName: 'Truck 1', steps: [{ name: 'tires', by: 'operator person' }, { name: 'lights', note: 'left marker out' }] })
-    expect(done.body.completedAt).toBeTruthy()
-    expect((await tick({ step: 0, result: null })).status).toBe(409)
+    const finish = () => client.post<{ completedAt: string | null, message?: string }>(`/api/checklists/runs/${run}/finish`)
+    expect((await finish()).body.message).toBe('one step has no answer yet')
+    expect((await tick({ step: 1, result: 'pass' })).body).toMatchObject({ failed: 0, completedAt: null })
+    const changed = await tick({ step: 1, result: 'fail', note: 'left marker out' })
+    expect(changed.body).toMatchObject({ failed: 1, vehicleName: 'Truck 1', completedAt: null, steps: [{ name: 'tires', by: 'operator person' }, { name: 'lights', note: 'left marker out' }] })
+    expect((await finish()).body.completedAt).toBeTruthy()
+    expect([(await tick({ step: 0, result: null })).status, (await finish()).status]).toEqual([409, 409])
     expect((await admin.delete(`/api/checklists/${id}`)).status).toBe(409)
+  })
+
+  it('tells the shop when one finishes with something wrong', async () => {
+    const id = await idOf(admin.post('/api/checklists', { name: 'pre-trip', steps: [{ name: 'tires' }] }))
+    // the form sends numbers as they were typed
+    await admin.post('/api/automations', {
+      name: 'failed pre-trip', trigger: 'workflow.completed', conditions: [{ field: 'failed', operator: 'greater_than', value: '0' }], notify: [userId], message: 'have a look',
+    })
+    const { client } = await newMember(server.url, companyId, 'operator')
+    const fill = async (answer: Record<string, unknown>) => {
+      const run = await idOf(client.post('/api/checklists/runs', { workflowId: id }))
+      await client.patch(`/api/checklists/runs/${run}`, { step: 0, ...answer })
+      await client.post(`/api/checklists/runs/${run}/finish`)
+      return (await admin.get<{ items: { title: string }[] }>('/api/notifications')).body.items.map(item => item.title)
+    }
+    expect(await fill({ result: 'pass' })).toEqual([])
+    expect(await fill({ result: 'fail', note: 'flat' })).toEqual(['failed pre-trip'])
   })
 })
 

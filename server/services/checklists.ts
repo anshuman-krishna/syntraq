@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, isNull } from 'drizzle-orm'
+import { asc, desc, eq } from 'drizzle-orm'
 import { db } from '../db/client'
 import { vehicles, workflowRuns, workflows } from '../db/schema'
 import { newId } from '../utils/crypto'
@@ -95,21 +95,31 @@ export function startRun(actor: Actor, workflowId: string, vehicleId: string | n
   return { id }
 }
 
+function openRun(companyId: string, runId: string) {
+  const found = runQuery().where(owned(workflowRuns, companyId, runId)).get() ?? fail(404, 'that checklist run is gone')
+  if (found.run.completedAt) fail(409, 'that checklist is already finished')
+  return { ...found, steps: JSON.parse(found.run.steps) as RunStep[] }
+}
+
 export function answerStep(actor: Actor, runId: string, input: { step: number, result: 'pass' | 'fail' | null, note: string }) {
-  const { run, name, vehicleName } = runQuery().where(owned(workflowRuns, actor.companyId, runId)).get() ?? fail(404, 'that checklist run is gone')
-  if (run.completedAt) fail(409, 'that checklist is already finished')
-  const steps = JSON.parse(run.steps) as RunStep[]
+  const { run, name, vehicleName, steps } = openRun(actor.companyId, runId)
   const step = steps[input.step] ?? fail(404, 'no such step')
   if (input.result === 'fail' && !input.note) fail(400, 'say what\'s wrong')
   Object.assign(step, { result: input.result, note: input.note, by: input.result && actor.name, at: input.result && new Date().toISOString() })
-  const completedAt = steps.every(s => s.result) ? new Date() : null
-  const { changes } = db.update(workflowRuns).set({ steps: JSON.stringify(steps), completedAt })
-    .where(and(eq(workflowRuns.id, runId), isNull(workflowRuns.completedAt))).run()
-  if (!changes) fail(409, 'that checklist is already finished')
+  db.update(workflowRuns).set({ steps: JSON.stringify(steps) }).where(eq(workflowRuns.id, runId)).run()
   broadcast(actor.companyId, { type: 'changed', topic: 'checklists', by: actor.id })
-  const view = runView({ ...run, steps: JSON.stringify(steps), completedAt }, name, vehicleName)
-  if (completedAt) {
-    emit(actor.companyId, 'workflow.completed', { id: runId, name, vehicle: vehicleName, failed: view.failed, by: actor.name })
-  }
+  return runView({ ...run, steps: JSON.stringify(steps) }, name, vehicleName)
+}
+
+// a step of its own, so a slip on the last answer can still be put right
+export function finishRun(actor: Actor, runId: string) {
+  const { run, name, vehicleName, steps } = openRun(actor.companyId, runId)
+  const left = steps.filter(step => !step.result).length
+  if (left > 0) fail(409, left === 1 ? 'one step has no answer yet' : `${left} steps have no answer yet`)
+  const completedAt = new Date()
+  db.update(workflowRuns).set({ completedAt }).where(eq(workflowRuns.id, runId)).run()
+  broadcast(actor.companyId, { type: 'changed', topic: 'checklists', by: actor.id })
+  const view = runView({ ...run, completedAt }, name, vehicleName)
+  emit(actor.companyId, 'workflow.completed', { id: runId, name, vehicle: vehicleName, failed: view.failed, by: actor.name })
   return view
 }

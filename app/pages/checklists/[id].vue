@@ -23,6 +23,13 @@ async function answer(step: number, result: 'pass' | 'fail' | null, text = '') {
     saving.value = false
   }
 }
+const left = computed(() => run.value?.steps.filter(step => !step.result).length ?? 0)
+async function finish() {
+  saving.value = true
+  await $fetch(`/api/checklists/runs/${run.value!.id}/finish`, { method: 'POST' }).catch(fail)
+  await refresh()
+  saving.value = false
+}
 function startFailing(step: number, current: string) {
   failing.value = step
   note.value = current
@@ -65,6 +72,12 @@ function startFailing(step: number, current: string) {
             </form>
           </li>
         </ol>
+        <div v-if="!run.completedAt" class="mt-4 flex items-center gap-3">
+          <button class="btn btn-main" :disabled="left > 0 || saving" @click="finish">
+            finish
+          </button>
+          <span class="text-ink-2">{{ left ? `${plural(left, 'step')} to go` : 'check your answers. they can\'t be changed after this' }}</span>
+        </div>
         <NuxtLink class="mt-4 inline-block" to="/checklists">
           all checklists
         </NuxtLink>

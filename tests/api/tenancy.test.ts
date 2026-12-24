@@ -58,7 +58,7 @@ beforeAll(async () => {
     'shifts/[id]/clock.post.ts': { action: 'start' },
     'shift-templates/[id]/apply.post.ts': { weekStart: '2026-03-09' },
     'checklists/[id].put.ts': checklist,
-    'checklists/runs/[id].patch.ts': { step: 0, result: 'pass' },
+    'checklists/runs/[id]/index.patch.ts': { step: 0, result: 'pass' },
     'comments/[id].patch.ts': { resolved: true },
     'approvals/[id]/resolve.post.ts': { status: 'approved' },
     'webhooks/[id]/index.put.ts': webhook,
