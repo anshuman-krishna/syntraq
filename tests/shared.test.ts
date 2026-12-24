@@ -3,6 +3,7 @@ import { matches } from '../server/services/automations'
 import { fromBase32, toBase32, totp } from '../server/services/mfa'
 import { csvCell } from '../server/services/exports'
 import { seal, unseal } from '../server/utils/crypto'
+import { networkOf } from '../server/utils/limit'
 import { isPublicAddress } from '../server/utils/outbound'
 import { canStart, conflictWindow, findConflicts, type RosterFacts, type Shift } from '../shared/roster'
 import { addDays, dayNumber, shiftHours, span, weekStart } from '../shared/time'
@@ -100,6 +101,11 @@ describe('outbound addresses', () => {
 
   it.each(['93.184.216.34', '8.8.8.8', '172.32.0.1', '2606:4700:4700::1111'])('allows %s', address => expect(isPublicAddress(address)).toBe(true))
 })
+
+it.each([
+  ['203.0.113.9', '203.0.113.9'], ['::ffff:203.0.113.9', '203.0.113.9'], ['::1', '0:0:0:0::/64'], ['2600:1f18:0022::5', '2600:1f18:22:0::/64'],
+  ['2600:1f18:22:aa00:1:2:3:4', '2600:1f18:22:aa00::/64'], ['2600::aa00:1:2:3:4', '2600:0:0:aa00::/64'], ['unknown', 'unknown'],
+])('puts %s under %s when counting requests', (address, network) => expect(networkOf(address)).toBe(network))
 
 describe('secrets at rest', () => {
   it('come back the same, differ each time, and can\'t be altered', () => {

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net'
 import type { H3Event } from 'h3'
 import { getRequestHeader, setResponseHeader } from 'h3'
 import { env } from './env'
@@ -63,6 +64,15 @@ export function resetLimits() {
   windows.clear()
 }
 
+// one ipv6 connection comes with a whole /64 to pick addresses from, so that is what counts
+export function networkOf(address: string): string {
+  if (isIP(address) !== 6) return address
+  if (/^::ffff:[\d.]+$/i.test(address)) return address.slice(7)
+  const [left = [], right = []] = address.split('::').map(half => half.split(':').filter(Boolean))
+  const groups = [...left, ...Array.from({ length: 8 - left.length - right.length }, () => '0'), ...right]
+  return `${groups.slice(0, 4).map(group => Number.parseInt(group, 16).toString(16)).join(':')}::/64`
+}
+
 let warned = false
 
 // x-forwarded-for is written by whoever sends the request, so only the entries added by
@@ -75,8 +85,8 @@ export function clientIp(event: H3Event): string {
       warned = true
       log.warn('requests carry x-forwarded-for but TRUSTED_PROXIES is 0. behind a proxy, that puts every visitor under one rate limit')
     }
-    return direct
+    return networkOf(direct)
   }
   const hops = (forwarded ?? '').split(',').map(hop => hop.trim()).filter(Boolean)
-  return hops.at(-env.trustedProxies) ?? direct
+  return networkOf(hops.at(-env.trustedProxies) ?? direct)
 }

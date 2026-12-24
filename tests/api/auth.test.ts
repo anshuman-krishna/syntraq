@@ -4,7 +4,7 @@ import { db } from '../../server/db/client'
 import { companies, sessions, users } from '../../server/db/schema'
 import * as email from '../../server/services/email'
 import { fromBase32, totp } from '../../server/services/mfa'
-import { sha256 } from '../../server/utils/crypto'
+import { newId, sha256 } from '../../server/utils/crypto'
 import { resetLimits } from '../../server/utils/limit'
 import { Client, newCompany, newMember, PASSWORD, startServer } from '../server'
 
@@ -245,6 +245,18 @@ describe('request checks', () => {
     process.env.TRUSTED_PROXIES = '1'
     try {
       expect(await send(301)).toBe(400)
+    } finally {
+      delete process.env.TRUSTED_PROXIES
+    }
+  })
+
+  it('counts an ipv6 network as one visitor', async () => {
+    process.env.TRUSTED_PROXIES = '1'
+    try {
+      const send = async (from: string) => (await new Client(server.url, { 'x-forwarded-for': from }).post('/api/auth/login', { email: `${newId()}@example.com`, password: 'x' })).status
+      for (let i = 0; i < 20; i++) await send(`2600:1f18:22:aa00::${i.toString(16)}`)
+      expect(await send('2600:1f18:22:aa00:dead:beef:0:1')).toBe(429)
+      expect(await send('2600:1f18:22:aa01::1')).toBe(401)
     } finally {
       delete process.env.TRUSTED_PROXIES
     }

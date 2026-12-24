@@ -1,0 +1,9 @@
+{
+  "extends": "../.nuxt/tsconfig.server.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": "../.nuxt/cache/typecheck/tsconfig.tests.tsbuildinfo",
+    "lib": ["esnext", "dom", "dom.iterable", "dom.asynciterable"]
+  },
+  "include": ["./**/*.ts", "../playwright.config.ts", "../vitest.config.ts"],
+  "exclude": ["../node_modules"]
+}
