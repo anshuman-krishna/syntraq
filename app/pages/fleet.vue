@@ -29,7 +29,7 @@ const work = computed(() => {
   return [...records.filter(record => record.status !== 'completed').reverse(), ...records.filter(record => record.status === 'completed')]
 })
 
-const { busy, error: saveError, save } = useSave()
+const { busy, error: saveError, save } = useSave(() => booking.value ? 'the shop work' : editing.value === 'new' ? 'the new vehicle' : editing.value?.name ?? '')
 
 const editing = ref<Vehicle | 'new' | null>(null)
 const form = reactive({ name: '', plate: '', type: 'truck' as Vehicle['type'], status: 'available' as Vehicle['status'], mileage: 0, seats: 1, inspectionDue: '', retired: false })
@@ -48,8 +48,8 @@ async function submit() {
     ? $fetch('/api/fleet/vehicles', { method: 'POST', body })
     : $fetch(`/api/fleet/vehicles/${vehicle!.id}`, { method: 'PUT', body }))
   if (!saved) return
-  show(vehicle === 'new' ? `${form.name} added` : 'saved')
-  editing.value = null
+  show(vehicle === 'new' ? `${body.name} added` : 'saved')
+  if (editing.value === vehicle) editing.value = null
   await refresh()
 }
 
@@ -75,7 +75,7 @@ async function submitWork() {
     : $fetch(`/api/fleet/maintenance/${record!.id}`, { method: 'PUT', body }))
   if (!saved) return
   show('saved')
-  booking.value = null
+  if (booking.value === record) booking.value = null
   await refresh()
 }
 const asking = ref('')

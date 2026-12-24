@@ -3,7 +3,7 @@ const { entityType, entityId } = defineProps<{ entityType: 'shift' | 'maintenanc
 const emit = defineEmits<{ close: [] }>()
 const { user } = useViewer()
 const { show } = useToast()
-const { busy, error, save } = useSave()
+const { busy, error, save } = useSave(() => 'the sign-off you asked for')
 const { data } = useLoad('/api/approvals')
 const people = computed(() => (data.value?.approvers ?? []).filter(person => person.id !== user.value?.id).map(person => ({ value: person.id, label: `${person.name}, ${person.role}` })))
 const form = reactive({ assignedTo: '', note: '' })

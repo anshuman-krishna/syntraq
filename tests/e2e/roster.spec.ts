@@ -20,6 +20,8 @@ test('a shift dragged to another day stays there until it is undone', async ({ p
   await drag(page, tuesday, cell(page, 'Jo Haverkamp', 0))
   await expect(monday).toContainText('08:00-16:30')
   await expect(tuesday).toHaveCount(0)
+  // the board shows a move at once, and says when it is saved
+  await expect(page.getByText('Jo Haverkamp: Mon')).toBeVisible()
 
   await visit(page, '/roster')
   await page.getByRole('button', { name: 'later' }).click()
@@ -82,6 +84,7 @@ test('an open form tells what someone else did to the shift, and keeps what was 
   await expect(form.getByLabel('from')).toHaveValue('09:00')
   await expect(form.getByLabel('vehicle')).toHaveValue('none')
   await form.getByRole('button', { name: 'save' }).click()
+  await expect(form).toHaveCount(0)
   await expect(shift).toContainText('09:00-16:30')
   await expect(shift).not.toContainText('Truck 3')
 
@@ -108,6 +111,31 @@ test('a save that crosses someone else\'s is refused, and shows theirs', async (
   await expect(shift).toContainText('07:00-16:30')
   await form.getByRole('button', { name: 'save' }).click()
   await expect(shift).toContainText('09:00-16:30')
+})
+
+test('a save that is refused after going on to the next shift isn\'t kept quiet', async ({ page, baseURL }) => {
+  const shift = cell(page, 'Jo Haverkamp', 1).locator('[data-shift]')
+  const path = `/api/shifts/${await shift.getAttribute('data-shift')}`
+  const form = page.getByRole('region', { name: 'shift', exact: true })
+  const crew = form.getByLabel('who').locator('option:checked')
+  // a slow line, and someone else who is quicker
+  let arrive!: () => void
+  const line = new Promise<void>(done => arrive = done)
+  await page.route(`**${path}`, async (route) => {
+    await line
+    await route.continue()
+  })
+  await shift.click()
+  await form.getByLabel('from').fill('09:00')
+  await form.getByRole('button', { name: 'save' }).click()
+  expect((await page.request.patch(path, { headers: { origin: baseURL! }, data: { version: 1, startTime: '07:00' } })).status()).toBe(200)
+  await cell(page, 'Aisha Farouk', 1).locator('[data-shift]').click()
+  await expect(crew).toHaveText('Aisha Farouk, driver')
+  arrive()
+  await expect(page.getByText('not saved: Jo Haverkamp, Tue')).toBeVisible()
+  // the form that is open now has nothing to do with it
+  await expect(crew).toHaveText('Aisha Farouk, driver')
+  await expect(form.getByRole('alert')).toHaveCount(0)
 })
 
 test('a night that began last week opens in the week it belongs to', async ({ page, baseURL }) => {

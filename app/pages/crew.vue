@@ -18,7 +18,7 @@ const inactive = computed(() => (data.value ?? []).filter(person => person.statu
 
 const editing = ref<Person | 'new' | null>(null)
 const form = reactive({ name: '', role: 'driver' as Person['role'], email: '', phone: '', hireDate: '', status: 'active' as Person['status'] })
-const { busy, error: saveError, field, save } = useSave()
+const { busy, error: saveError, field, save } = useSave(() => editing.value === 'new' ? 'the new person' : editing.value?.name ?? '')
 function open(person: Person | 'new') {
   if (!editable.value) return
   editing.value = person
@@ -28,12 +28,13 @@ function open(person: Person | 'new') {
 }
 async function submit() {
   const person = editing.value
+  const { name } = form
   const saved = await save(() => person === 'new'
     ? $fetch('/api/crew', { method: 'POST', body: form })
     : $fetch(`/api/crew/${person!.id}`, { method: 'PUT', body: form }))
   if (!saved) return
-  show(person === 'new' ? `${form.name} is on the crew` : 'saved')
-  editing.value = null
+  show(person === 'new' ? `${name} is on the crew` : 'saved')
+  if (editing.value === person) editing.value = null
   await refresh()
 }
 useOpenFromLink(data, id => open(id === 'new' ? 'new' : data.value!.find(person => person.id === id) ?? 'new'))

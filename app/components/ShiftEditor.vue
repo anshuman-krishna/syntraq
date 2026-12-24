@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { SHIFT_STATUSES, type Shift } from '#shared/roster'
-import { formatHours, shiftHours, weekStart } from '#shared/time'
+import { formatDay, formatHours, shiftHours, weekStart } from '#shared/time'
 
 const FIELDS = ['employeeId', 'vehicleId', 'date', 'startTime', 'endTime', 'status', 'notes'] as const
 
@@ -8,7 +8,7 @@ const { shift, defaults, editable } = defineProps<{ shift: Shift | null, default
 const emit = defineEmits<{ close: [], date: [date: string] }>()
 const roster = useRoster()
 const { show, fail } = useToast()
-const { busy, error, save } = useSave()
+const { busy, error, save } = useSave(() => shift ? `${roster.crewById.get(shift.employeeId)?.name}, ${formatDay(shift.date)}` : 'the new shift')
 
 const { id: _id, version: _version, ...current } = shift ?? { id: '', version: 0 }
 const form = reactive<ShiftFields>({

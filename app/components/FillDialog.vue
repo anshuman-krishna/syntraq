@@ -5,7 +5,7 @@ const { week } = defineProps<{ week: string }>()
 const emit = defineEmits<{ close: [] }>()
 const roster = useRoster()
 const { show, fail } = useToast()
-const { busy, error, save } = useSave()
+const { busy, error, save } = useSave(() => adding.value ? 'the pattern' : 'the week you filled')
 const { data: templates, refresh } = useLoad('/api/shift-templates')
 
 const DAYS = [[1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri'], [6, 'Sat'], [0, 'Sun']] as const

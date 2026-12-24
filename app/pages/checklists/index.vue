@@ -14,7 +14,7 @@ const finished = computed(() => (data.value?.runs ?? []).filter(run => run.compl
 
 const starting = ref<Checklist | null>(null)
 const vehicleId = ref<string | null>(null)
-const { busy, error: saveError, save } = useSave()
+const { busy, error: saveError, save } = useSave(() => editing.value === 'new' ? 'the new checklist' : (editing.value ?? starting.value)?.name ?? '')
 async function start() {
   const run = await save(() => $fetch('/api/checklists/runs', { method: 'POST', body: { workflowId: starting.value!.id, vehicleId: vehicleId.value } }))
   if (run) await navigateTo(`/checklists/${run.id}`)
@@ -46,7 +46,7 @@ async function submit() {
     ? $fetch('/api/checklists', { method: 'POST', body })
     : $fetch(`/api/checklists/${list!.id}`, { method: 'PUT', body }))
   if (!saved) return
-  editing.value = null
+  if (editing.value === list) editing.value = null
   show('saved')
   await refresh()
 }

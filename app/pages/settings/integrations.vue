@@ -4,7 +4,7 @@ import { API_SCOPES, EVENTS, EVENT_TYPES, type ApiScope, type EventType } from '
 definePageMeta({ needs: 'integrations:manage' })
 const { user } = useViewer()
 const { show, fail } = useToast()
-const { busy, error: saveError, save } = useSave()
+const { busy, error: saveError, save } = useSave(() => open.value ? { key: 'the key', hook: 'the webhook', rule: 'the rule' }[open.value] : '')
 const { data: keys, error: keysError, refresh: refreshKeys } = useLoad('/api/api-keys')
 const { data: hooks, error: hooksError, refresh: refreshHooks } = useLoad('/api/webhooks')
 const { data: rules, error: rulesError, refresh: refreshRules } = useLoad('/api/automations')
@@ -18,6 +18,10 @@ function openForm(what: typeof open.value, id = '') {
   editing.value = id
   open.value = what
 }
+// another one may have been opened by the time this one is saved
+function closeForm(what: typeof open.value, id = '') {
+  if (open.value === what && editing.value === id) open.value = null
+}
 
 const key = reactive({ name: '', scopes: ['shifts'] as ApiScope[] })
 const showCalls = ref(false)
@@ -26,7 +30,7 @@ async function addKey() {
   const made = await save(() => $fetch('/api/api-keys', { method: 'POST', body: key }))
   if (!made) return
   secret.key = made.key
-  open.value = null
+  closeForm('key')
   key.name = ''
   await refreshKeys()
 }
@@ -53,7 +57,7 @@ async function saveHook() {
     : $fetch('/api/webhooks', { method: 'POST', body: hook }))
   if (!saved) return
   if (saved.secret) secret.hook = saved.secret
-  open.value = null
+  closeForm('hook', id)
   await refreshHooks()
 }
 async function testHook(row: Hook) {
@@ -91,7 +95,7 @@ async function saveRule() {
     ? $fetch(`/api/automations/${id}`, { method: 'PUT', body: rule })
     : $fetch('/api/automations', { method: 'POST', body: rule }))
   if (!saved) return
-  open.value = null
+  closeForm('rule', id)
   await refreshRules()
 }
 async function removeRule(id: string) {
