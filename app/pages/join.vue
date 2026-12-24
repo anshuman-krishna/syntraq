@@ -10,6 +10,7 @@ const { busy, error, save } = useSave()
 onMounted(async () => {
   token.value = location.hash.slice(1)
   history.replaceState(history.state, '', location.pathname)
+  if (!token.value) return error.value = 'the end of the link is missing'
   invite.value = await save(() => $fetch('/api/invites/lookup', { method: 'POST', body: { token: token.value } }))
 })
 
@@ -41,7 +42,7 @@ async function submit() {
       this invite doesn't work
     </h1>
     <p class="mt-2 text-ink-2">
-      {{ error }}. ask whoever sent it for a new one.
+      {{ error }}. open it from the email again, or ask whoever sent it for a new one.
     </p>
   </div>
   <p v-else class="text-ink-3" role="status">

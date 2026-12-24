@@ -109,8 +109,8 @@ export function revokeKey(actor: Actor, id: string) {
   audit(actor, 'api_key.revoked', 'api_key', id)
 }
 
-export function apiUsage(companyId: string, hours = 24) {
-  const since = new Date(Date.now() - hours * 3_600_000)
+export function apiUsage(companyId: string) {
+  const since = new Date(Date.now() - 7 * 24 * 3_600_000)
   const inWindow = and(eq(apiUsageLogs.companyId, companyId), gte(apiUsageLogs.createdAt, since))
   const byKey = db.select({ keyId: apiKeys.id, name: apiKeys.name, calls: count() }).from(apiUsageLogs)
     .innerJoin(apiKeys, eq(apiKeys.id, apiUsageLogs.apiKeyId)).where(inWindow).groupBy(apiKeys.id).orderBy(desc(count())).all()

@@ -19,6 +19,18 @@ export default defineNuxtConfig({
     },
   },
 
+  // where v1's pages went
+  routeRules: {
+    '/dashboard': { redirect: { to: '/today', statusCode: 301 } },
+    '/dispatch': { redirect: { to: '/roster?rows=vehicles', statusCode: 301 } },
+    '/maintenance': { redirect: { to: '/fleet', statusCode: 301 } },
+    '/workflows': { redirect: { to: '/checklists', statusCode: 301 } },
+    '/integrations': { redirect: { to: '/settings/integrations', statusCode: 301 } },
+    '/audit': { redirect: { to: '/settings/activity', statusCode: 301 } },
+    '/billing': { redirect: { to: '/settings/billing', statusCode: 301 } },
+    '/pricing': { redirect: { to: '/#plans', statusCode: 301 } },
+  },
+
   nitro: {
     hooks: {
       // the server applies migrations when it starts, so they ship next to it

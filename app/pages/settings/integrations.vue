@@ -19,6 +19,8 @@ function openForm(what: typeof open.value, id = '') {
 }
 
 const key = reactive({ name: '', scopes: ['shifts'] as ApiScope[] })
+const showCalls = ref(false)
+const callsOf = (id: string) => keys.value?.usage.byKey.find(row => row.keyId === id)?.calls ?? 0
 async function addKey() {
   const made = await save(() => $fetch('/api/api-keys', { method: 'POST', body: key }))
   if (!made) return
@@ -129,7 +131,7 @@ async function removeRule(id: string) {
         <ul v-if="keys!.keys.length" class="panel mb-3">
           <li v-for="row in keys!.keys" :key="row.id" class="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2 last:border-0">
             <span class="mr-auto"><span class="font-medium">{{ row.name }}</span> <code class="text-ink-2">{{ row.prefix }}…</code>
-              <span class="note block">reads {{ row.scopes.join(', ') }}. {{ row.lastUsedAt ? `last used ${ago(row.lastUsedAt)}` : 'never used' }}</span></span>
+              <span class="note block">reads {{ row.scopes.join(', ') }}. {{ row.lastUsedAt ? `last used ${ago(row.lastUsedAt)}, ${plural(callsOf(row.id), 'call')} this week` : 'never used' }}</span></span>
             <button class="btn" @click="rotate(row.id)">
               replace
             </button>
@@ -138,9 +140,21 @@ async function removeRule(id: string) {
             </button>
           </li>
         </ul>
-        <p v-if="keys!.usage.total" class="mb-3 text-ink-2">
-          {{ plural(keys!.usage.total, 'call') }} in the last 24 hours, {{ keys!.usage.failed }} refused or failed
-        </p>
+        <template v-if="keys!.usage.total">
+          <p class="mb-3 text-ink-2">
+            {{ plural(keys!.usage.total, 'call') }} in the last seven days, {{ keys!.usage.failed }} refused or failed.
+            <button class="text-accent hover:underline" :aria-expanded="showCalls" @click="showCalls = !showCalls">
+              {{ showCalls ? 'hide them' : 'show the latest' }}
+            </button>
+          </p>
+          <ul v-if="showCalls" class="panel mb-3 px-3 py-2 text-[13px]">
+            <li v-for="(call, index) in keys!.usage.recent" :key="index" class="flex gap-3 py-0.5">
+              <span :class="call.statusCode < 400 ? 'text-accent' : 'text-bad'">{{ call.statusCode }}</span>
+              <span class="mr-auto min-w-0 break-all">{{ call.path }} <span class="note">{{ call.keyName }}</span></span>
+              <span class="note whitespace-nowrap">{{ call.responseTime }} ms, {{ ago(call.createdAt) }}</span>
+            </li>
+          </ul>
+        </template>
         <button class="btn" @click="openForm('key')">
           make a key
         </button>
