@@ -1,3 +1,4 @@
-import { apiKeyController } from '../../controllers/apiKeyController'
+import { apiUsage, listKeys } from '../../services/apiKeys'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => apiKeyController.list(event))
+export default defineRoute({ access: 'integrations:manage' }, ({ user }) => ({ keys: listKeys(user.companyId), usage: apiUsage(user.companyId) }))

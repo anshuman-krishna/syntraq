@@ -1,3 +1,4 @@
-import { shiftTemplateController } from '../../controllers/shiftTemplateController'
+import { listTemplates } from '../../services/roster'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => shiftTemplateController.getTemplates(event))
+export default defineRoute({ access: 'user' }, ({ user }) => listTemplates(user.companyId))

@@ -1,3 +1,4 @@
-import { authController } from '../../controllers/authController'
+import { viewer } from '../../services/company'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => authController.me(event))
+export default defineRoute({ access: 'public' }, ({ user }) => viewer(user))

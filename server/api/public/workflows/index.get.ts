@@ -1,3 +1,7 @@
-import { publicApiController } from '../../../controllers/publicApiController'
+import { publicWorkflows } from '../../../services/publicApi'
+import { defineRoute } from '../../../utils/route'
 
-export default defineEventHandler((event) => publicApiController.listWorkflows(event))
+export default defineRoute({ access: { scope: 'workflows' } }, ({ key }) => {
+  const data = publicWorkflows(key.companyId)
+  return { data, total: data.length }
+})

@@ -1,3 +1,5 @@
-import { shiftTemplateController } from '../../controllers/shiftTemplateController'
+import { templateBody } from '../../../shared/schemas'
+import { createTemplate } from '../../services/roster'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => shiftTemplateController.createTemplate(event))
+export default defineRoute({ access: 'roster:edit', body: templateBody }, ({ user, body }) => createTemplate(user, body))

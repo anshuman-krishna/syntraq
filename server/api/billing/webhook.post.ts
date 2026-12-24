@@ -1,3 +1,8 @@
-import { billingController } from '../../controllers/billingController'
+import { getRequestHeader, readRawBody } from 'h3'
+import { handleStripeEvent } from '../../services/billing'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler(event => billingController.handleWebhook(event))
+export default defineRoute({ access: 'public' }, async ({ event }) => {
+  await handleStripeEvent(await readRawBody(event) ?? '', getRequestHeader(event, 'stripe-signature') ?? '')
+  return { ok: true }
+})

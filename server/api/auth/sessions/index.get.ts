@@ -1,3 +1,4 @@
-import { sessionController } from '../../../controllers/sessionController'
+import { defineRoute } from '../../../utils/route'
+import { listSessions } from '../../../utils/session'
 
-export default defineEventHandler(event => sessionController.list(event))
+export default defineRoute({ access: 'user' }, ({ user }) => listSessions(user))

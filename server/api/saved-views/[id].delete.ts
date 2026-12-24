@@ -1,3 +1,8 @@
-import { savedViewController } from '../../controllers/savedViewController'
+import { idParams } from '../../../shared/schemas'
+import { removeView } from '../../services/roster'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => savedViewController.removeView(event))
+export default defineRoute({ access: 'user', params: idParams }, ({ user, params }) => {
+  removeView(user.id, params.id)
+  return { ok: true }
+})

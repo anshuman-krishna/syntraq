@@ -1,3 +1,7 @@
-import { authController } from '../../controllers/authController'
+import { defineRoute } from '../../utils/route'
+import { endSession } from '../../utils/session'
 
-export default defineEventHandler((event) => authController.logout(event))
+export default defineRoute({ access: 'public' }, ({ event }) => {
+  endSession(event)
+  return { ok: true }
+})

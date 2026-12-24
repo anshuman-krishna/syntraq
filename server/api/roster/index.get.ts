@@ -1,3 +1,5 @@
-import { rosterController } from '../../controllers/rosterController'
+import { rosterQuery } from '../../../shared/schemas'
+import { loadRoster } from '../../services/roster'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => rosterController.getRoster(event))
+export default defineRoute({ access: 'user', query: rosterQuery }, ({ user, query }) => loadRoster(user.companyId, query.from, query.to))

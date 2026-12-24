@@ -1,3 +1,4 @@
-import { automationController } from '../../controllers/automationController'
+import { listAutomations } from '../../services/automations'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => automationController.list(event))
+export default defineRoute({ access: 'integrations:manage' }, ({ user }) => listAutomations(user.companyId))

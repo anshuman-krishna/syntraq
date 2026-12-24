@@ -1,3 +1,4 @@
-import { savedViewController } from '../../controllers/savedViewController'
+import { listViews } from '../../services/roster'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => savedViewController.getViews(event))
+export default defineRoute({ access: 'user' }, ({ user }) => listViews(user.id))

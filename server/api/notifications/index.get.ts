@@ -1,3 +1,4 @@
-import { notificationController } from '../../controllers/notificationController'
+import { listNotifications } from '../../services/notifications'
+import { defineRoute } from '../../utils/route'
 
-export default defineEventHandler((event) => notificationController.getAll(event))
+export default defineRoute({ access: 'user' }, ({ user }) => listNotifications(user.id))
