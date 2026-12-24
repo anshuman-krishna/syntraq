@@ -1,0 +1,51 @@
+import { readFileSync } from 'node:fs'
+import Database from 'better-sqlite3'
+import { drizzle } from 'drizzle-orm/better-sqlite3'
+import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core'
+import { expect, it } from 'vitest'
+import { migrate } from '../server/db/migrate'
+import * as schema from '../server/db/schema'
+
+// tests/v1.sql is the schema of a database that main's own setup steps produced, plus a
+// row or two per table
+function v1Database() {
+  const sqlite = new Database(':memory:')
+  sqlite.exec(readFileSync('tests/v1.sql', 'utf8'))
+  sqlite.pragma('foreign_keys = ON')
+  return sqlite
+}
+
+const columnsOf = (sqlite: Database.Database, table: string) =>
+  (sqlite.pragma(`table_info(${table})`) as { name: string, notnull: number, pk: number }[]).map(column => `${column.name}${column.notnull && !column.pk ? '!' : ''}`).sort()
+
+it('brings a v1 database up to date without losing anything', () => {
+  const sqlite = v1Database()
+  const before = Object.fromEntries((sqlite.prepare('SELECT name FROM sqlite_master WHERE type = \'table\'').pluck().all() as string[])
+    .map(name => [name, sqlite.prepare(`SELECT count(*) FROM ${name}`).pluck().get()]))
+  expect(migrate(sqlite)).toEqual(['0001_v1_tables.sql', '0002_v5.sql'])
+  expect(migrate(sqlite)).toEqual([])
+
+  for (const name of ['companies', 'users', 'employees', 'vehicles', 'shifts', 'workflows', 'messages', 'api_keys', 'api_usage_logs']) {
+    expect([name, sqlite.prepare(`SELECT count(*) FROM ${name}`).pluck().get()]).toEqual([name, before[name]])
+  }
+  // the recordings are no longer used, but they're someone's data. empty tables just go.
+  expect(sqlite.prepare('SELECT count(*) FROM replay_sessions').pluck().get()).toBe(1)
+  expect(sqlite.prepare('SELECT 1 FROM sqlite_master WHERE name = \'onboarding_progress\'').get()).toBeUndefined()
+
+  const db = drizzle(sqlite, { schema })
+  expect(db.select().from(schema.users).get()).toMatchObject({ email: 'sarah@example.com', role: 'admin', passwordHash: 'hash', disabledAt: null })
+  expect(db.select().from(schema.shifts).get()).toMatchObject({ startTime: '06:00', version: 1 })
+  expect(sqlite.pragma('foreign_key_check')).toEqual([])
+  expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1)
+})
+
+it.each(['a new database', 'a v1 database'])('leaves %s with the columns the schema expects', (kind) => {
+  const sqlite = kind === 'a new database' ? new Database(':memory:') : v1Database()
+  migrate(sqlite)
+  for (const table of Object.values(schema) as SQLiteTable[]) {
+    const { name, columns } = getTableConfig(table)
+    // main made some tables by hand and some with drizzle-kit, which differ in how they mark a primary key
+    const expected = columns.map(column => `${column.name}${column.notNull && !column.primary ? '!' : ''}`).sort()
+    expect([name, columnsOf(sqlite, name)]).toEqual([name, expected])
+  }
+})
