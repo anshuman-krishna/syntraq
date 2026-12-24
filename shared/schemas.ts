@@ -23,10 +23,11 @@ const currentPassword = z.string().min(1).max(128)
 export const loginBody = z.object({ email, password: currentPassword })
 export const registerBody = z.object({ email, password: newPassword, name: text(100), companyName: text(100), timezone: z.string().refine(isTimezone).default('UTC') })
 export const mfaCodeBody = z.object({ code: z.string().trim().min(6).max(20) })
-export const passwordBody = z.object({ current: currentPassword.optional(), next: newPassword })
 export const resetRequestBody = z.object({ email })
 export const resetConfirmBody = z.object({ token: z.string().min(20).max(100), password: newPassword })
-export const reauthBody = z.object({ password: currentPassword.optional(), code: z.string().trim().max(20).optional() })
+// whichever of these the account has. see reauthenticate()
+export const proofBody = z.object({ password: currentPassword.optional(), code: z.string().trim().max(30).optional() })
+export const passwordBody = proofBody.extend({ next: newPassword })
 export const profileBody = z.object({ name: text(100) })
 export const companyBody = z.object({
   name: text(100),

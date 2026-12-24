@@ -1,13 +1,11 @@
 import { sendRedirect } from 'h3'
 import { z } from 'zod'
 import { hasMfa, startChallenge } from '../../../../services/mfa'
-import { PROVIDERS, finishOauth, linkIdentity, userForIdentity } from '../../../../services/oauth'
+import { finishOauth, linkIdentity, providerParams, userForIdentity } from '../../../../services/oauth'
 import { fail } from '../../../../utils/fail'
 import { log } from '../../../../utils/log'
 import { defineRoute } from '../../../../utils/route'
 import { startSession } from '../../../../utils/session'
-
-const providerParams = z.object({ provider: z.enum(PROVIDERS) })
 
 export default defineRoute({
   access: 'public',

@@ -4,7 +4,7 @@ import { companies, passwordResetTokens, users } from '../db/schema'
 import { newId, newToken, sha256 } from '../utils/crypto'
 import { env } from '../utils/env'
 import { fail } from '../utils/fail'
-import { endOtherSessions, type SessionUser } from '../utils/session'
+import { endOtherSessions, sessionAge, type SessionUser } from '../utils/session'
 import { audit } from './audit'
 import { sendMail } from './email'
 import { checkCode, hasMfa } from './mfa'
@@ -42,18 +42,35 @@ export async function checkLogin(email: string, password: string) {
   return user
 }
 
-// asked again before anything that would let a borrowed session take over the account
-export async function reauthenticate(user: SessionUser, proof: { password?: string | undefined, code?: string | undefined }) {
-  const stored = db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, user.id)).get()?.hash
-  if (stored) {
-    if (!proof.password || !await checkPassword(stored, proof.password)) fail(403, 'that password isn\'t right')
-  } else if (hasMfa(user.id) && !(proof.code && checkCode(user.id, proof.code))) {
-    fail(403, 'enter a code from your authenticator app')
+export interface Proof {
+  password?: string | undefined
+  code?: string | undefined
+}
+
+const passwordHashOf = (userId: string) => db.select({ hash: users.passwordHash }).from(users).where(eq(users.id, userId)).get()?.hash ?? null
+
+// what reauthenticate() will ask this person for
+export function proofFor(userId: string): 'password' | 'code' | 'recent' {
+  return passwordHashOf(userId) ? 'password' : hasMfa(userId) ? 'code' : 'recent'
+}
+
+const RECENT = 10 * 60_000
+
+// asked again before anything that would let someone at a borrowed keyboard keep the account
+export async function reauthenticate(user: SessionUser, proof: Proof) {
+  const needed = proofFor(user.id)
+  if (needed === 'password') {
+    if (!proof.password || !await checkPassword(passwordHashOf(user.id), proof.password)) fail(403, 'that password isn\'t right')
+  } else if (needed === 'code') {
+    if (!proof.code || !checkCode(user.id, proof.code)) fail(403, 'enter a new code from your authenticator app')
+  } else if (sessionAge(user.sessionId) > RECENT) {
+    // they only ever sign in through google or microsoft, so that is all there is to ask for
+    fail(403, 'sign out and in again first, then do this within ten minutes')
   }
 }
 
-export async function changePassword(user: SessionUser, current: string | undefined, next: string) {
-  await reauthenticate(user, { password: current })
+export async function changePassword(user: SessionUser, proof: Proof, next: string) {
+  await reauthenticate(user, proof)
   db.update(users).set({ passwordHash: await hashPassword(next) }).where(eq(users.id, user.id)).run()
   endOtherSessions(user.id, user.sessionId)
   audit(user, 'account.password_changed', 'user', user.id)

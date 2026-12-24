@@ -95,6 +95,11 @@ export function listSessions(user: SessionUser) {
     .map(({ id, userAgent, createdAt }) => ({ id, userAgent, createdAt, current: id === user.sessionId }))
 }
 
+export function sessionAge(id: string): number {
+  const row = db.select({ createdAt: sessions.createdAt }).from(sessions).where(eq(sessions.id, id)).get()
+  return row ? Date.now() - row.createdAt.getTime() : Infinity
+}
+
 export function endSessionById(userId: string, id: string) {
   const { changes } = db.delete(sessions).where(and(eq(sessions.id, id), eq(sessions.userId, userId))).run()
   if (!changes) fail(404, 'that session has already ended')

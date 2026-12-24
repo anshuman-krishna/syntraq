@@ -110,10 +110,10 @@ describe('passwords', () => {
     const { admin, email: address } = await newCompany(server.url, 'Acme')
     const elsewhere = new Client(server.url)
     await elsewhere.post('/api/auth/login', { email: address, password: PASSWORD })
-    expect((await admin.put('/api/auth/password', { current: 'wrong password', next: 'a brand new password' })).status).toBe(403)
+    expect((await admin.put('/api/auth/password', { password: 'wrong password', next: 'a brand new password' })).status).toBe(403)
     expect((await admin.put('/api/auth/password', { next: 'a brand new password' })).status).toBe(403)
-    expect((await admin.put('/api/auth/password', { current: PASSWORD, next: 'short' })).status).toBe(400)
-    expect((await admin.put('/api/auth/password', { current: PASSWORD, next: 'a brand new password' })).status).toBe(200)
+    expect((await admin.put('/api/auth/password', { password: PASSWORD, next: 'short' })).status).toBe(400)
+    expect((await admin.put('/api/auth/password', { password: PASSWORD, next: 'a brand new password' })).status).toBe(200)
     expect(await me(admin)).not.toBeNull()
     expect(await me(elsewhere)).toBeNull()
   })
@@ -145,7 +145,7 @@ describe('two-step sign-in', () => {
 
   async function withMfa() {
     const company = await newCompany(server.url, 'Acme')
-    const { body: { secret } } = await company.admin.post<{ secret: string }>('/api/auth/mfa')
+    const { body: { secret } } = await company.admin.post<{ secret: string }>('/api/auth/mfa', { password: PASSWORD })
     const { body: { recoveryCodes } } = await company.admin.post<{ recoveryCodes: string[] }>('/api/auth/mfa/confirm', { code: code(secret) })
     const client = new Client(server.url)
     return { ...company, client, secret, recoveryCodes, password: () => client.post('/api/auth/login', { email: company.email, password: PASSWORD }) }
@@ -188,10 +188,18 @@ describe('two-step sign-in', () => {
 
   it('can\'t be switched off or replaced by someone holding only the session', async () => {
     const { admin } = await withMfa()
-    expect((await admin.post('/api/auth/mfa')).status).toBe(409)
+    expect((await admin.post('/api/auth/mfa')).status).toBe(403)
+    expect((await admin.post('/api/auth/mfa', { password: PASSWORD })).status).toBe(409)
     expect((await admin.delete('/api/auth/mfa', {})).status).toBe(403)
     expect((await admin.delete('/api/auth/mfa', { password: PASSWORD })).status).toBe(200)
-    expect((await admin.get('/api/auth/mfa')).body).toEqual({ enabled: false, recoveryCodesLeft: 0 })
+    expect((await admin.get('/api/auth/mfa')).body).toEqual({ enabled: false, recoveryCodesLeft: 0, proof: 'password' })
+  })
+
+  it('can\'t be switched on by someone holding only the session, which would lock the owner out', async () => {
+    const { admin } = await newCompany(server.url, 'Acme')
+    expect((await admin.post('/api/auth/mfa')).status).toBe(403)
+    expect((await admin.post('/api/auth/mfa', { password: 'not the password' })).status).toBe(403)
+    expect((await admin.post('/api/auth/mfa', { password: PASSWORD })).status).toBe(200)
   })
 })
 

@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { eq } from 'drizzle-orm'
 import { db } from '../../server/db/client'
-import { oauthAccounts, users } from '../../server/db/schema'
+import { oauthAccounts, sessions, users } from '../../server/db/schema'
 import { resetLimits } from '../../server/utils/limit'
-import { Client, newCompany, startServer } from '../server'
+import { fromBase32, totp } from '../../server/services/mfa'
+import { Client, newCompany, PASSWORD, startServer } from '../server'
 
 let server: Awaited<ReturnType<typeof startServer>>
 const realFetch = globalThis.fetch
@@ -28,9 +30,21 @@ afterAll(async () => {
 })
 beforeEach(resetLimits)
 
-async function signIn(client: Client, provider: 'google' | 'microsoft', identity: Record<string, unknown>, tamper: { state?: string, nonce?: string, start?: string } = {}) {
-  const start = await client.get(tamper.start ?? `/api/auth/oauth/${provider}`)
-  const url = new URL(start.headers.get('location')!)
+type Provider = 'google' | 'microsoft'
+
+async function signIn(client: Client, provider: Provider, identity: Record<string, unknown>, tamper: { state?: string, nonce?: string } = {}) {
+  const start = await client.get(`/api/auth/oauth/${provider}`)
+  return comeBack(client, provider, start.headers.get('location')!, identity, tamper)
+}
+
+async function connect(client: Client, provider: Provider, identity: Record<string, unknown>, proof: Record<string, unknown> = { password: PASSWORD }) {
+  const start = await client.post<{ url: string }>(`/api/auth/oauth/${provider}/link`, proof)
+  if (start.status !== 200) throw new Error(`refused with ${start.status}`)
+  return comeBack(client, provider, start.body.url, identity)
+}
+
+async function comeBack(client: Client, provider: Provider, location: string, identity: Record<string, unknown>, tamper: { state?: string, nonce?: string } = {}) {
+  const url = new URL(location)
   claims = {
     aud: `${provider === 'google' ? 'google' : 'ms'}-id`, exp: Date.now() / 1000 + 60, nonce: tamper.nonce ?? url.searchParams.get('nonce'), ...identity,
   }
@@ -76,14 +90,20 @@ describe('signing in with a provider', () => {
 
   it('connects from settings, then signs in to that same account', async () => {
     const { admin, email } = await newCompany(server.url, 'Acme')
-    const start = '/api/auth/oauth/microsoft?link=1'
-    expect((await signIn(admin, 'microsoft', { sub: 'ms-1', email: 'other@example.com' }, { start })).location).toBe('/settings/account')
+    expect((await connect(admin, 'microsoft', { sub: 'ms-1', email: 'other@example.com' })).location).toBe('/settings/account')
     const fresh = new Client(server.url)
     await signIn(fresh, 'microsoft', { sub: 'ms-1', email: 'other@example.com' })
     expect(await signedIn(fresh)).toBe(email)
 
     const { admin: another } = await newCompany(server.url, 'Other')
-    expect((await signIn(another, 'microsoft', { sub: 'ms-1' }, { start })).location).toContain('error=')
+    expect((await connect(another, 'microsoft', { sub: 'ms-1' })).location).toContain('error=')
+  })
+
+  it('asks for the password before adding another way in', async () => {
+    const { admin, userId } = await newCompany(server.url, 'Acme')
+    await expect(connect(admin, 'google', { sub: 'borrowed' }, {})).rejects.toThrow('refused with 403')
+    await expect(connect(admin, 'google', { sub: 'borrowed' }, { password: 'a guess at it' })).rejects.toThrow('refused with 403')
+    expect(db.select().from(oauthAccounts).all().filter(row => row.userId === userId)).toEqual([])
   })
 
   it('won\'t drop the only way in', async () => {
@@ -94,5 +114,44 @@ describe('signing in with a provider', () => {
     expect((await client.put('/api/auth/password', { next: 'now there is a password' })).status).toBe(200)
     expect((await client.delete(`/api/auth/oauth/links/${body.linked[0]!.id}`)).status).toBe(200)
     expect(db.select().from(users).all().find(user => user.email === 'only@example.com')!.passwordHash).toBeTruthy()
+  })
+})
+
+describe('an account with no password', () => {
+  async function googleOnly(sub: string) {
+    const client = new Client(server.url)
+    await signIn(client, 'google', { sub, email: `${sub}@example.com`, email_verified: true })
+    const { id: userId } = db.select().from(users).where(eq(users.email, `${sub}@example.com`)).get()!
+    const age = (minutes: number) => db.update(sessions).set({ createdAt: new Date(Date.now() - minutes * 60_000) }).where(eq(sessions.userId, userId)).run()
+    return { client, userId, age }
+  }
+
+  it('can\'t be taken over from a session that was left open', async () => {
+    const { client, userId, age } = await googleOnly('left-open')
+    age(11)
+    expect((await client.get('/api/auth/mfa')).body).toMatchObject({ proof: 'recent' })
+    const attempts = [
+      await client.put('/api/auth/password', { next: 'mine now, thank you' }),
+      await client.post('/api/auth/mfa'),
+      await client.post('/api/auth/oauth/microsoft/link'),
+    ]
+    expect(attempts.map(reply => reply.status)).toEqual([403, 403, 403])
+    expect(attempts[0]!.body.message).toContain('sign out and in again')
+    expect(db.select().from(users).where(eq(users.id, userId)).get()!.passwordHash).toBeNull()
+
+    age(9)
+    expect((await client.put('/api/auth/password', { next: 'a password of my own' })).status).toBe(200)
+  })
+
+  it('needs a code instead, once two-step sign-in is on', async () => {
+    const { client, age } = await googleOnly('two-step')
+    const { body: { secret } } = await client.post<{ secret: string }>('/api/auth/mfa')
+    const code = (ahead: number) => totp(fromBase32(secret), Math.floor(Date.now() / 30_000) + ahead)
+    expect((await client.post('/api/auth/mfa/confirm', { code: code(0) })).status).toBe(200)
+    // a session this young would be enough if there were nothing better to ask for
+    age(0)
+    expect((await client.put('/api/auth/password', { next: 'a password of my own' })).status).toBe(403)
+    expect((await client.put('/api/auth/password', { next: 'a password of my own', code: '000000' })).status).toBe(403)
+    expect((await client.put('/api/auth/password', { next: 'a password of my own', code: code(1) })).status).toBe(200)
   })
 })

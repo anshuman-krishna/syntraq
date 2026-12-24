@@ -1,11 +1,11 @@
-import { reauthBody } from '../../../../shared/schemas'
+import { proofBody } from '../../../../shared/schemas'
 import { reauthenticate } from '../../../services/accounts'
 import { audit } from '../../../services/audit'
 import { removeMfa } from '../../../services/mfa'
 import { enforceLimit } from '../../../utils/limit'
 import { defineRoute } from '../../../utils/route'
 
-export default defineRoute({ access: 'user', body: reauthBody }, async ({ event, user, body }) => {
+export default defineRoute({ access: 'user', body: proofBody }, async ({ event, user, body }) => {
   enforceLimit(event, 'account', `password:${user.id}`)
   await reauthenticate(user, body)
   removeMfa(user.id)

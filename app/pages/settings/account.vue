@@ -12,51 +12,90 @@ async function saveName() {
   show('saved')
 }
 
-const password = reactive({ current: '', next: '' })
-const changing = useSave()
-async function changePassword() {
-  const body = { next: password.next, ...(password.current ? { current: password.current } : {}) }
-  if (!await changing.save(() => $fetch('/api/auth/password', { method: 'PUT', body }))) return
-  Object.assign(password, { current: '', next: '' })
-  show('password changed. other devices have been signed out')
-  await refreshSessions()
+const { data: mfa, refresh: refreshMfa } = useFetch('/api/auth/mfa', { server: false, lazy: true })
+const { data: oauth, refresh: refreshLinks } = useFetch('/api/auth/oauth', { server: false, lazy: true })
+const { data: sessions, refresh: refreshSessions } = useFetch('/api/auth/sessions', { server: false, lazy: true })
+
+// anything that could lock the owner out asks who is at the keyboard first
+interface Step {
+  title: string
+  submit: string
+  run: (proof: { password?: string, code?: string }) => Promise<unknown>
+}
+const step = ref<Step | null>(null)
+const proof = ref('')
+const proving = useSave()
+async function ask(next: Step) {
+  proof.value = ''
+  proving.error.value = ''
+  step.value = next
+  // nothing to type in: the server goes by how long ago they signed in
+  if (mfa.value?.proof === 'recent') await prove()
+}
+async function prove() {
+  const run = step.value!.run
+  const body = mfa.value?.proof === 'password' ? { password: proof.value } : mfa.value?.proof === 'code' ? { code: proof.value } : {}
+  await proving.save(async () => {
+    await run(body)
+    step.value = null
+  })
 }
 
-const { data: mfa, refresh: refreshMfa } = useFetch('/api/auth/mfa', { server: false, lazy: true })
+const next = ref('')
+const setPassword = () => ask({
+  title: mfa.value?.proof === 'password' ? 'change password' : 'set a password',
+  submit: 'save',
+  async run(body) {
+    await $fetch('/api/auth/password', { method: 'PUT', body: { ...body, next: next.value } })
+    next.value = ''
+    show('saved. every other device has been signed out')
+    await Promise.all([refreshMfa(), refreshSessions()])
+  },
+})
+
 const setup = ref<{ secret: string, url: string } | null>(null)
 const code = ref('')
 const recoveryCodes = ref<string[]>([])
-const twoStep = useSave()
-async function beginMfa() {
-  setup.value = await twoStep.save(() => $fetch('/api/auth/mfa', { method: 'POST' })) ?? null
-}
+const confirming = useSave()
+const startMfa = () => ask({
+  title: 'set up two-step sign-in',
+  submit: 'continue',
+  async run(body) {
+    setup.value = await $fetch('/api/auth/mfa', { method: 'POST', body })
+  },
+})
 async function confirmMfa() {
-  const reply = await twoStep.save(() => $fetch('/api/auth/mfa/confirm', { method: 'POST', body: { code: code.value } }))
+  const reply = await confirming.save(() => $fetch('/api/auth/mfa/confirm', { method: 'POST', body: { code: code.value } }))
   if (!reply) return
   recoveryCodes.value = reply.recoveryCodes
   setup.value = null
   code.value = ''
   await Promise.all([refreshMfa(), refreshSessions()])
 }
-const removing = ref(false)
-const proof = ref('')
-async function removeMfa() {
-  // someone who only signs in through google has no password, and proves it with a code
-  const body = /^[\d\s]{6,7}$/.test(proof.value) ? { password: proof.value, code: proof.value } : { password: proof.value }
-  if (!await twoStep.save(() => $fetch('/api/auth/mfa', { method: 'DELETE', body }))) return
-  removing.value = false
-  proof.value = ''
-  recoveryCodes.value = []
-  await refreshMfa()
-}
+const stopMfa = () => ask({
+  title: 'turn off two-step sign-in',
+  submit: 'turn it off',
+  async run(body) {
+    await $fetch('/api/auth/mfa', { method: 'DELETE', body })
+    recoveryCodes.value = []
+    await refreshMfa()
+  },
+})
 
-const { data: oauth, refresh: refreshLinks } = useFetch('/api/auth/oauth', { server: false, lazy: true })
-async function unlink(id: string) {
+const linkOf = (provider: string) => oauth.value?.linked.find(link => link.provider === provider)
+const connect = (provider: 'google' | 'microsoft') => ask({
+  title: `connect ${provider}`,
+  submit: 'continue',
+  async run(body) {
+    const { url } = await $fetch(`/api/auth/oauth/${provider}/link`, { method: 'POST', body })
+    location.assign(url)
+  },
+})
+async function disconnect(id: string) {
   await $fetch(`/api/auth/oauth/links/${id}`, { method: 'DELETE' }).catch(fail)
   await refreshLinks()
 }
 
-const { data: sessions, refresh: refreshSessions } = useFetch('/api/auth/sessions', { server: false, lazy: true })
 async function endSession(id?: string) {
   await $fetch(id ? `/api/auth/sessions/${id}` : '/api/auth/sessions', { method: 'DELETE' }).catch(fail)
   await refreshSessions()
@@ -95,25 +134,22 @@ function device(agent: string | null) {
       </div>
     </SettingsBlock>
 
-    <p v-if="demo" class="py-6 text-ink-2">
+    <p v-if="demo" class="border-b border-line py-6 text-ink-2">
       this is a sample account, so it has no password and can't have two-step sign-in.
     </p>
     <template v-else>
       <SettingsBlock title="password" about="changing it signs out every other device">
-        <form class="flex max-w-md flex-col gap-3" @submit.prevent="changePassword">
-          <TextField v-model="password.current" label="current password" type="password" autocomplete="current-password" hint="leave empty if you only sign in through google or microsoft" />
-          <TextField v-model="password.next" label="new password" type="password" autocomplete="new-password" minlength="10" required :error="changing.error.value" hint="at least 10 characters" />
-          <button class="btn self-start" :disabled="changing.busy.value">
-            change password
+        <form class="flex max-w-md items-end gap-2" @submit.prevent="setPassword">
+          <TextField v-model="next" class="flex-1" label="new password, at least 10 characters" type="password" autocomplete="new-password" minlength="10" maxlength="128" required />
+          <button class="btn" :disabled="!mfa">
+            {{ mfa?.proof === 'password' ? 'change' : 'set' }}
           </button>
         </form>
       </SettingsBlock>
 
       <SettingsBlock title="two-step sign-in" about="a code from your phone as well as the password">
         <div class="flex max-w-md flex-col gap-3">
-          <template v-if="recoveryCodes.length">
-            <SecretOnce :value="recoveryCodes.join(' ')" label="it's on. keep these somewhere safe: each one gets you in once if you lose your phone. they won't be shown again." />
-          </template>
+          <SecretOnce v-if="recoveryCodes.length" :value="recoveryCodes.join(' ')" label="it's on. keep these somewhere safe: each one gets you in once if you lose your phone. they won't be shown again." />
           <p v-if="mfa?.enabled">
             on. {{ plural(mfa.recoveryCodesLeft, 'recovery code') }} left.
           </p>
@@ -121,18 +157,12 @@ function device(agent: string | null) {
             <p>scan this with an authenticator app, or type in the key.</p>
             <QrCode :text="setup.url" />
             <code class="break-all">{{ setup.secret.match(/.{1,4}/g)?.join(' ') }}</code>
-            <TextField v-model="code" label="the six digits it shows" inputmode="numeric" autocomplete="one-time-code" required :error="twoStep.error.value" />
-            <button class="btn btn-main self-start" :disabled="twoStep.busy.value">
+            <TextField v-model="code" label="the six digits it shows" inputmode="numeric" autocomplete="one-time-code" required :error="confirming.error.value" />
+            <button class="btn btn-main self-start" :disabled="confirming.busy.value">
               turn it on
             </button>
           </form>
-          <form v-else-if="removing" class="flex flex-col gap-3" @submit.prevent="removeMfa">
-            <TextField v-model="proof" label="your password, or a code if you don't have one" type="password" autocomplete="current-password" required :error="twoStep.error.value" />
-            <button class="btn btn-bad self-start" :disabled="twoStep.busy.value">
-              turn it off
-            </button>
-          </form>
-          <button v-else-if="mfa" class="btn self-start" @click="mfa.enabled ? removing = true : beginMfa()">
+          <button v-else-if="mfa" class="btn self-start" @click="mfa.enabled ? stopMfa() : startMfa()">
             {{ mfa.enabled ? 'turn it off' : 'set it up' }}
           </button>
         </div>
@@ -141,16 +171,13 @@ function device(agent: string | null) {
       <SettingsBlock v-if="oauth?.available.length" title="other ways in">
         <ul>
           <li v-for="provider in oauth.available" :key="provider" class="flex items-center gap-3 py-1">
-            <template v-if="oauth.linked.find(link => link.provider === provider)">
-              <span class="mr-auto">{{ provider }}, {{ oauth.linked.find(link => link.provider === provider)!.email }}</span>
-              <button class="btn" @click="unlink(oauth.linked.find(link => link.provider === provider)!.id)">
-                disconnect
-              </button>
-            </template>
-            <template v-else>
-              <span class="mr-auto">{{ provider }}</span>
-              <a class="btn text-ink" :href="`/api/auth/oauth/${provider}?link=1`">connect</a>
-            </template>
+            <span class="mr-auto">{{ [provider, linkOf(provider)?.email].filter(Boolean).join(', ') }}</span>
+            <button v-if="linkOf(provider)" class="btn" @click="disconnect(linkOf(provider)!.id)">
+              disconnect
+            </button>
+            <button v-else class="btn" :disabled="!mfa" @click="connect(provider)">
+              connect
+            </button>
           </li>
         </ul>
       </SettingsBlock>
@@ -170,5 +197,13 @@ function device(agent: string | null) {
         sign out everywhere else
       </button>
     </SettingsBlock>
+
+    <ModalForm v-if="step" :title="step.title" :submit="step.submit" :busy="proving.busy.value" :error="mfa?.proof === 'recent' ? '' : proving.error.value" @submit="prove" @close="step = null">
+      <TextField v-if="mfa?.proof === 'password'" v-model="proof" label="your password as it is now" type="password" autocomplete="current-password" required autofocus />
+      <TextField v-else-if="mfa?.proof === 'code'" v-model="proof" label="a code from your authenticator app" autocomplete="one-time-code" required autofocus />
+      <p v-else>
+        {{ proving.error.value || 'one moment' }}
+      </p>
+    </ModalForm>
   </div>
 </template>
