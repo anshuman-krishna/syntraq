@@ -24,6 +24,16 @@ export function databasePath(): string {
   return raw.startsWith('file:') ? raw.slice('file:'.length) : raw
 }
 
+// rows that point at something that isn't there, counted by where they are
+function dangling(sqlite: Database.Database): Map<string, number> {
+  const counts = new Map<string, number>()
+  for (const { table, parent } of sqlite.pragma('foreign_key_check') as { table: string, parent: string }[]) {
+    const where = `${table} without their ${parent}`
+    counts.set(where, (counts.get(where) ?? 0) + 1)
+  }
+  return counts
+}
+
 export function migrate(sqlite: Database.Database): string[] {
   sqlite.exec('CREATE TABLE IF NOT EXISTS schema_migrations (name TEXT PRIMARY KEY, applied_at INTEGER NOT NULL)')
   const applied = new Set(
@@ -33,6 +43,8 @@ export function migrate(sqlite: Database.Database): string[] {
   const pending = readdirSync(dir).filter(file => file.endsWith('.sql') && !applied.has(file)).sort()
   if (pending.length === 0) return []
 
+  // some may be there already, from rows deleted by hand. that's no reason not to start
+  const before = dangling(sqlite)
   // table copies drop a table other tables point at, which needs the check off.
   // sqlite ignores this pragma inside a transaction, so it goes around the outside.
   sqlite.pragma('foreign_keys = OFF')
@@ -46,8 +58,9 @@ export function migrate(sqlite: Database.Database): string[] {
         const exists = sqlite.prepare('SELECT 1 FROM sqlite_master WHERE type = \'table\' AND name = ?').get(table)
         if (exists && !sqlite.prepare(`SELECT 1 FROM ${table} LIMIT 1`).get()) sqlite.exec(`DROP TABLE ${table}`)
       }
-      const broken = sqlite.pragma('foreign_key_check') as unknown[]
-      if (broken.length > 0) throw new Error(`migration left ${broken.length} dangling references`)
+      for (const [where, count] of dangling(sqlite)) {
+        if (count > (before.get(where) ?? 0)) throw new Error(`the migration would leave ${where}, so nothing was changed`)
+      }
     }).exclusive()
   } finally {
     sqlite.pragma('foreign_keys = ON')

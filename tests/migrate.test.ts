@@ -1,8 +1,10 @@
-import { readFileSync } from 'node:fs'
+import { cpSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import { getTableConfig, type SQLiteTable } from 'drizzle-orm/sqlite-core'
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { migrate } from '../server/db/migrate'
 import * as schema from '../server/db/schema'
 import { EVENT_TYPES } from '../shared/events'
@@ -42,6 +44,38 @@ it('brings a v1 database up to date without losing anything', () => {
   expect(db.select().from(schema.automations).all().map(rule => [rule.id, rule.active])).toEqual([['a1', true], ['a2', false], ['a3', false]])
   expect(sqlite.pragma('foreign_key_check')).toEqual([])
   expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1)
+})
+
+// v1 couldn't delete a key that had been used, so some were deleted by hand
+it('isn\'t stopped by rows that already pointed at nothing', () => {
+  const sqlite = v1Database()
+  sqlite.pragma('foreign_keys = OFF')
+  sqlite.exec('DELETE FROM api_keys')
+  sqlite.pragma('foreign_keys = ON')
+  expect(migrate(sqlite)).toHaveLength(4)
+  expect(sqlite.prepare('SELECT count(*) FROM api_usage_logs').pluck().get()).toBe(1)
+})
+
+it.each([
+  ['fails', 'SELECT * FROM nowhere', 'no such table'],
+  ['would lose what other rows point at', 'DELETE FROM employees', 'shifts'],
+])('changes nothing when one of the files %s', (_, sql, reason) => {
+  const dir = mkdtempSync(join(tmpdir(), 'syntraq-migrations-'))
+  cpSync('server/db/migrations', dir, { recursive: true })
+  writeFileSync(join(dir, '0099_bad.sql'), sql)
+  vi.stubEnv('MIGRATIONS_DIR', dir)
+  const sqlite = v1Database()
+  const dump = () => (sqlite.prepare('SELECT name, sql FROM sqlite_master WHERE name NOT LIKE \'%schema_migrations%\' ORDER BY name').all() as { name: string, sql: string | null }[])
+    .map(({ name, sql: made }) => [name, made, made?.startsWith('CREATE TABLE') ? sqlite.prepare(`SELECT * FROM "${name}"`).all() : null])
+  const before = dump()
+  try {
+    expect(() => migrate(sqlite)).toThrow(reason)
+  } finally {
+    vi.unstubAllEnvs()
+  }
+  expect(dump()).toEqual(before)
+  // the next start picks up where it was
+  expect(migrate(sqlite)).toHaveLength(4)
 })
 
 it.each(['a new database', 'a v1 database'])('leaves %s with the columns the schema expects', (kind) => {
