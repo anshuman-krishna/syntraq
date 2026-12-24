@@ -85,7 +85,8 @@ export function clientIp(event: H3Event): string {
   const direct = event.node.req.socket?.remoteAddress ?? 'unknown'
   const forwarded = getRequestHeader(event, 'x-forwarded-for')
   if (env.trustedProxies < 1) {
-    if (forwarded && !warned) {
+    // nuxt's development server is a proxy too
+    if (forwarded && !warned && env.production) {
       warned = true
       log.warn('requests carry x-forwarded-for but TRUSTED_PROXIES is 0. behind a proxy, that puts every visitor under one rate limit')
     }

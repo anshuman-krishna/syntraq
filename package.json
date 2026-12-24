@@ -54,5 +54,10 @@
   "overrides": {
     "minimatch": "^11.0.22",
     "tar": "^8.2.0"
+  },
+  "allowScripts": {
+    "better-sqlite3": true,
+    "esbuild": false,
+    "fsevents": false
   }
 }
