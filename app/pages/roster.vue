@@ -1,0 +1,334 @@
+<script setup lang="ts">
+import { conflictsFor, CREW_ROLES, findConflicts, type CrewRole, type Shift } from '#shared/roster'
+import { addDays, dayNumber, daysBetween, formatDay, minutesNowIn, todayIn, weekStart } from '#shared/time'
+
+useHead({ title: 'roster' })
+const { user, may } = useViewer()
+const roster = useRoster()
+const { show, fail } = useToast()
+const route = useRoute()
+const editable = computed(() => may('roster:edit') && !history.value)
+
+const today = ref(todayIn(user.value?.timezone ?? 'UTC'))
+const clock = ref(0)
+function tick() {
+  today.value = todayIn(user.value?.timezone ?? 'UTC')
+  clock.value = minutesNowIn(user.value?.timezone ?? 'UTC')
+}
+
+// where we are
+const asked = typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : today.value
+const date = ref(asked)
+const view = ref<'week' | 'day'>('week')
+const by = ref<RowsBy>('crew')
+const week = computed(() => weekStart(date.value))
+
+async function go(to: string) {
+  date.value = to
+  if (weekStart(to) !== roster.week || !roster.loaded) await roster.load(to)
+}
+onMounted(async () => {
+  tick()
+  const timer = setInterval(tick, 30_000)
+  onBeforeUnmount(() => clearInterval(timer))
+  await go(date.value)
+  const wanted = roster.shifts.find(shift => shift.id === route.query.shift)
+  if (wanted) openShift(wanted)
+})
+watch(() => route.query, async (query) => {
+  if (typeof query.date !== 'string') return
+  await go(query.date)
+  const wanted = roster.shifts.find(shift => shift.id === query.shift)
+  if (wanted) openShift(wanted)
+})
+refreshOn(['roster', 'crew', 'fleet'], () => {
+  if (!draft.value && !history.value) return roster.load()
+})
+const shiftBy = (direction: number) => go(addDays(date.value, direction * (view.value === 'week' ? 7 : 1)))
+
+// what is shown
+const search = ref('')
+const role = ref<CrewRole | ''>('')
+const problemsOnly = ref(false)
+
+const history = ref<{ changes: RosterChange[], step: number } | null>(null)
+const draft = ref<Shift | null>(null)
+const editing = ref<{ shift: Shift | null, defaults: Partial<Shift> } | null>(null)
+
+// stepping back undoes the later changes on top of what is there now
+const past = computed(() => {
+  if (!history.value) return null
+  const { changes, step } = history.value
+  const map = new Map(roster.shifts.map(shift => [shift.id, shift]))
+  for (const { shiftId, before } of changes.slice(step).reverse()) {
+    if (before) map.set(shiftId, before)
+    else map.delete(shiftId)
+  }
+  return [...map.values()]
+})
+const base = computed(() => past.value ?? roster.shifts)
+const shown = computed(() => draft.value ? [...base.value.filter(shift => shift.id !== draft.value!.id), draft.value] : base.value)
+const problems = computed(() => past.value || draft.value ? problemsByShift(findConflicts(shown.value, roster.facts)) : roster.problems)
+const draftProblems = computed(() => draft.value ? conflictsFor(draft.value, base.value, roster.facts) : [])
+
+const matching = computed(() => {
+  const term = search.value.trim().toLowerCase()
+  return shown.value.filter((shift) => {
+    if (problemsOnly.value && !problems.value.has(shift.id) && shift.id !== draft.value?.id) return false
+    if (!term) return true
+    const person = roster.crewById.get(shift.employeeId)?.name ?? ''
+    const vehicle = shift.vehicleId ? roster.vehicleById.get(shift.vehicleId)?.name ?? '' : ''
+    return `${person} ${vehicle} ${shift.notes ?? ''}`.toLowerCase().includes(term)
+  })
+})
+const inView = computed(() => view.value === 'week'
+  ? matching.value.filter(shift => shift.date >= week.value && shift.date <= roster.last)
+  : matching.value.filter((shift) => {
+      const { start, end } = minutesInDay(shift, date.value)
+      return end > 0 && start < 28 * 60
+    }))
+
+const rows = computed<BoardRow[]>(() => {
+  const busy = new Set(inView.value.map(shift => rowOf(shift, by.value)))
+  const filtered = Boolean(search.value.trim()) || problemsOnly.value
+  if (by.value === 'crew') {
+    return roster.facts.crew
+      .filter(person => (person.status === 'active' || busy.has(person.id)) && (!role.value || person.role === role.value) && (!filtered || busy.has(person.id)))
+      .map(person => ({ id: person.id, label: person.name, detail: person.role }))
+  }
+  const fleet = roster.facts.vehicles
+    .filter(vehicle => (!vehicle.retired || busy.has(vehicle.id)) && (!filtered || busy.has(vehicle.id)))
+    .map(vehicle => ({ id: vehicle.id as string | null, label: vehicle.name, detail: vehicle.status === 'maintenance' ? 'in the shop' : vehicle.plate }))
+  return !filtered || busy.has(null) ? [...fleet, { id: null, label: 'no vehicle', detail: '' }] : fleet
+})
+const now = computed(() => {
+  const minutes = clock.value - dayNumber(date.value) * 1440
+  return clock.value && minutes >= 0 && minutes <= 28 * 60 ? minutes : null
+})
+const title = computed(() => {
+  if (view.value === 'day') return formatDay(date.value)
+  return `${formatDay(week.value)} to ${formatDay(roster.last || addDays(week.value, 6))}`
+})
+
+// changes
+const undoAction = { label: 'undo', run: () => void undo() }
+async function commit() {
+  const next = draft.value
+  const blocked = draftProblems.value.find(conflict => conflict.level === 'block')
+  const before = next && base.value.find(shift => shift.id === next.id)
+  draft.value = null
+  if (!next || !before) return
+  const fields = Object.fromEntries((['employeeId', 'vehicleId', 'date', 'startTime', 'endTime'] as const)
+    .filter(key => next[key] !== before[key]).map(key => [key, next[key]])) as Partial<ShiftFields>
+  if (Object.keys(fields).length === 0) return
+  if (blocked) return show(`not moved. ${blocked.message}`, { tone: 'bad' })
+  try {
+    const { shift, warnings } = await roster.update(next.id, fields)
+    const name = roster.crewById.get(shift.employeeId)?.name
+    show(warnings[0] ? `moved, but ${warnings[0].message}` : `${name}: ${formatDay(shift.date)}, ${timeRange(shift)}`, { action: undoAction })
+  } catch (error) {
+    fail(error)
+  }
+}
+async function undo() {
+  try {
+    if (await roster.undo()) show('undone', { action: { label: 'redo', run: () => void redo() } })
+  } catch (error) {
+    fail(error)
+  }
+}
+async function redo() {
+  try {
+    if (await roster.redo()) show('done again', { action: undoAction })
+  } catch (error) {
+    fail(error)
+  }
+}
+
+function openShift(shift: Shift) {
+  if (history.value) return
+  date.value = shift.date
+  editing.value = { shift, defaults: {} }
+}
+function addShift(defaults: Partial<Shift> = {}) {
+  editing.value = { shift: null, defaults: { date: view.value === 'week' && week.value !== weekStart(today.value) ? week.value : date.value, ...defaults } }
+}
+const addAt = (at: { date: string, row: string | null, startTime?: string }) =>
+  addShift({ date: at.date, ...toRow(by.value, at.row), ...(at.startTime ? { startTime: at.startTime } : {}) })
+function closeEditor() {
+  const id = editing.value?.shift?.id
+  editing.value = null
+  if (id) void nextTick(() => document.querySelector<HTMLElement>(`[data-board] [data-shift="${CSS.escape(id)}"]`)?.focus())
+}
+
+async function openHistory() {
+  if (history.value) return history.value = null
+  editing.value = null
+  try {
+    const changes = await $fetch<RosterChange[]>('/api/roster/changes', { query: { from: week.value, to: addDays(week.value, 6) } })
+    if (changes.length === 0) return show('nothing has been changed in this week yet')
+    history.value = { changes, step: changes.length }
+  } catch (error) {
+    fail(error)
+  }
+}
+watch(week, () => history.value = null)
+const changedNow = computed(() => history.value?.changes[history.value.step - 1]?.shiftId ?? null)
+
+const filling = ref(false)
+const viewState = computed({
+  get: () => ({ search: search.value, role: role.value || undefined, rows: by.value, conflictsOnly: problemsOnly.value }),
+  set: (value) => {
+    search.value = value.search ?? ''
+    role.value = value.role ?? ''
+    by.value = value.rows ?? 'crew'
+    problemsOnly.value = value.conflictsOnly ?? false
+  },
+})
+
+function onKey(event: KeyboardEvent) {
+  const typing = (event.target as HTMLElement).closest('input, textarea, select, dialog')
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z' && !typing) {
+    event.preventDefault()
+    void (event.shiftKey ? redo() : undo())
+  }
+  if (typing || event.metaKey || event.ctrlKey || event.altKey) return
+  if (event.key === 'n' && editable.value) {
+    event.preventDefault()
+    addShift()
+  } else if (event.key === 't') void go(today.value)
+  else if (event.key === '[') void shiftBy(-1)
+  else if (event.key === ']') void shiftBy(1)
+  else if (event.key === 'w') view.value = 'week'
+  else if (event.key === 'd') view.value = 'day'
+}
+onMounted(() => window.addEventListener('keydown', onKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
+
+const boardProps = computed(() => ({
+  rows: rows.value, by: by.value, shifts: inView.value, names: roster, problems: problems.value, editable: editable.value,
+  selected: editing.value?.shift?.id ?? null, dragging: draft.value?.id ?? null, changed: changedNow.value,
+}))
+const board = { open: openShift, add: addAt, draft: (shift: Shift | null) => draft.value = shift, commit }
+const weeksAway = computed(() => daysBetween(weekStart(today.value), week.value) / 7)
+const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'next week' })[String(weeksAway.value)] ?? '')
+</script>
+
+<template>
+  <div>
+    <header class="mb-3 flex flex-wrap items-center gap-2">
+      <h1 class="mr-2 text-xl leading-tight">
+        {{ title }} <span class="ml-1 text-[14px] font-normal text-ink-3">{{ weekLabel }}</span>
+      </h1>
+      <div class="flex gap-1" data-no-print>
+        <button class="btn px-2.5" aria-label="earlier" title="earlier [" @click="shiftBy(-1)">
+          ‹
+        </button>
+        <button class="btn" title="t" @click="go(today)">
+          today
+        </button>
+        <button class="btn px-2.5" aria-label="later" title="later ]" @click="shiftBy(1)">
+          ›
+        </button>
+      </div>
+      <div class="flex w-full flex-wrap gap-2 md:ml-auto md:w-auto" data-no-print>
+        <template v-if="editable">
+          <button class="btn" :disabled="!roster.undoable.length" title="ctrl z" @click="undo">
+            undo
+          </button>
+          <button class="btn" @click="filling = true">
+            fill week
+          </button>
+        </template>
+        <button class="btn" :aria-pressed="Boolean(history)" @click="openHistory">
+          history
+        </button>
+        <button v-if="editable" class="btn btn-main" title="n" @click="addShift()">
+          add shift
+        </button>
+      </div>
+    </header>
+
+    <div class="mb-3 flex flex-wrap items-center gap-2" data-no-print>
+      <div class="hidden md:flex" role="group" aria-label="view">
+        <button class="btn rounded-r-none" :aria-pressed="view === 'week'" title="w" @click="view = 'week'">
+          week
+        </button>
+        <button class="btn -ml-px rounded-l-none" :aria-pressed="view === 'day'" title="d" @click="view = 'day'">
+          day
+        </button>
+      </div>
+      <div class="hidden md:flex" role="group" aria-label="rows">
+        <button class="btn rounded-r-none" :aria-pressed="by === 'crew'" @click="by = 'crew'">
+          by crew
+        </button>
+        <button class="btn -ml-px rounded-l-none" :aria-pressed="by === 'vehicles'" @click="by = 'vehicles'">
+          by vehicle
+        </button>
+      </div>
+      <input v-model="search" type="search" class="input min-w-0 flex-1 md:w-44 md:flex-none" placeholder="name, truck or note" aria-label="filter shifts">
+      <select v-if="by === 'crew'" v-model="role" class="input hidden w-auto md:block" aria-label="role">
+        <option value="">
+          every role
+        </option>
+        <option v-for="option in CREW_ROLES" :key="option" :value="option">
+          {{ option }}s
+        </option>
+      </select>
+      <label class="flex min-h-8 items-center gap-1.5 px-1"><input v-model="problemsOnly" type="checkbox"> problems only</label>
+      <SavedViews v-model="viewState" class="hidden md:block" />
+      <a v-if="may('data:export')" class="btn btn-text ml-auto hidden md:inline-flex" href="/api/export/shifts" download>export csv</a>
+    </div>
+
+    <HistoryBar v-if="history" v-model="history.step" :changes="history.changes" :names="roster" class="mb-3" @close="history = null" />
+
+    <LoadState :pending="!roster.loaded" :error="roster.error" @retry="roster.load(date)">
+      <EmptyNote v-if="!roster.facts.crew.length" title="there's nobody to roster yet">
+        <p>add the people who drive, dig and fix first. shifts are given to crew, and vehicles are optional.</p>
+        <template v-if="may('crew:edit')" #action>
+          <NuxtLink class="btn btn-main" to="/crew?new=1">
+            add someone
+          </NuxtLink>
+          <NuxtLink class="btn text-ink" to="/fleet?new=1">
+            add a vehicle
+          </NuxtLink>
+        </template>
+      </EmptyNote>
+
+      <div v-else class="grid items-start gap-4" :class="editing || roster.conflicts.length ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''">
+        <div class="min-w-0">
+          <div class="hidden md:block">
+            <WeekBoard v-if="view === 'week'" v-bind="boardProps" :week="week" :today="today" v-on="board" @day="date = $event; view = 'day'" />
+            <DayBoard v-else v-bind="boardProps" :date="date" :now="now" v-on="board" />
+          </div>
+          <DayList v-model="date" class="md:hidden" :week="week" :shifts="matching" :names="roster" :problems="problems" :today="today" @open="openShift" />
+
+          <p class="mt-2 hidden min-h-5 text-[13px] md:block" :class="draftProblems[0] ? draftProblems[0].level === 'block' ? 'text-bad' : 'text-warn' : 'text-ink-3'" role="status" data-no-print>
+            <template v-if="draft">
+              {{ draftProblems[0]?.message ?? `${roster.crewById.get(draft.employeeId)?.name}, ${formatDay(draft.date)}, ${timeRange(draft)}` }}
+            </template>
+            <template v-else-if="history">
+              looking at the past. nothing can be changed here
+            </template>
+            <template v-else-if="editable">
+              drag a shift, or focus one and hold alt with the arrow keys.{{ view === 'day' ? ' alt and shift changes when it ends.' : '' }} n adds one, ctrl z takes the last change back
+            </template>
+          </p>
+        </div>
+
+        <ShiftEditor
+          v-if="editing"
+          :key="editing.shift?.id ?? 'new'"
+          :shift="editing.shift"
+          :defaults="editing.defaults"
+          :editable="editable"
+          @close="closeEditor"
+          @date="go"
+        />
+        <ProblemList v-else-if="roster.conflicts.length && !history" :conflicts="roster.conflicts" @open="id => openShift(roster.shifts.find(shift => shift.id === id)!)" />
+      </div>
+    </LoadState>
+
+    <FillDialog v-if="filling" :week="week" @close="filling = false" />
+  </div>
+</template>
