@@ -148,13 +148,15 @@ export function findConflicts(shifts: Shift[], facts: RosterFacts): Conflict[] {
     if (!vehicle) continue
 
     booked.forEach((current, index) => {
+      // of several that start at the same minute, the last sees everyone who is aboard
+      if (booked[index + 1]?.start === current.start) return
       const aboard = booked.slice(0, index + 1).filter(other => other.end > current.start)
       const people = new Set(aboard.map(item => item.shift.employeeId)).size
       if (people <= vehicle.seats) return
       found.push({
         level: 'block', kind: 'vehicle-full', date: current.shift.date, shiftIds: aboard.map(item => item.shift.id),
         message: vehicle.seats === 1
-          ? `${vehicle.name} is booked twice on ${formatDay(current.shift.date)} from ${current.shift.startTime}`
+          ? `${vehicle.name} is booked ${people === 2 ? 'twice' : `${people} times`} on ${formatDay(current.shift.date)} from ${current.shift.startTime}`
           : `${vehicle.name} seats ${vehicle.seats} and has ${people} on it on ${formatDay(current.shift.date)} from ${current.shift.startTime}`,
       })
     })

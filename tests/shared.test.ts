@@ -64,6 +64,17 @@ describe('conflicts', () => {
     expect(kinds(early, late, shift('x', '2026-06-01', '08:00', '16:00', on), shift('y', '2026-06-01', '11:00', '13:00', on))).toContain('vehicle-full')
   })
 
+  it('says once how many start on a vehicle at the same minute', () => {
+    const one: RosterFacts = { ...facts, vehicles: [{ ...facts.vehicles[0]!, seats: 1 }] }
+    const from = (who: string, start: string) => shift(who, '2026-06-01', start, '16:00', { vehicleId: 'v1' })
+    const said = (...shifts: Shift[]) => findConflicts(shifts, one).map(conflict => conflict.message)
+    const [a, b, c] = [from('ana', '08:00'), from('ben', '08:00'), from('x', '08:00')]
+    expect(said(a, b)).toEqual(['Hydrovac is booked twice on Mon 1 Jun from 08:00'])
+    expect(said(a, b, c)).toEqual(['Hydrovac is booked 3 times on Mon 1 Jun from 08:00'])
+    expect(findConflicts([a, b, c], one)[0]!.shiftIds).toEqual([a.id, b.id, c.id])
+    expect(said(a, b, from('x', '09:00'))).toEqual(['Hydrovac is booked twice on Mon 1 Jun from 08:00', 'Hydrovac is booked 3 times on Mon 1 Jun from 09:00'])
+  })
+
   it('warns about inspections that will have run out, and people who left', () => {
     expect(kinds(shift('ana', '2026-06-03', '08:00', '16:00', { vehicleId: 'v1' }))).toEqual([])
     expect(kinds(shift('ana', '2026-06-04', '08:00', '16:00', { vehicleId: 'v1' }))).toEqual(['inspection-overdue'])
