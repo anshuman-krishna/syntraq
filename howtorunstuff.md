@@ -1,157 +1,132 @@
-# How to run Syntraq
+# how to run it
 
-This is the practical guide to getting the app running on your machine, from a fresh clone to a working dev server. No prior context assumed. If you hit a snag, the troubleshooting section near the bottom covers the usual suspects.
+- [on your machine](#on-your-machine)
+- [on a server](#on-a-server)
+- [for your own company](#for-your-own-company)
+- [the optional parts](#the-optional-parts)
+- [coming from version one](#coming-from-version-one)
+- [when something's wrong](#when-somethings-wrong)
 
-## What you need first
+## on your machine
 
-- **Node.js 20 or newer.** The CI pins Node 20, so that is the safest version to match. Check with `node -v`.
-- **npm.** It ships with Node, so if you have Node you have npm.
-- A terminal and roughly 5 minutes.
-
-You do not need a separate database server. The app uses a local SQLite file for development, so there is nothing to install or start on the side.
-
-## Step 1: install dependencies
-
-From the project root:
+you need node 22.12 or newer and nothing else. the database is a file that appears the first time the app starts.
 
 ```bash
 npm install
-```
-
-This pulls down everything in `package.json`. It also runs a `postinstall` step (`nuxt prepare`) that generates Nuxt's type stubs and the `.nuxt` folder. That step is what makes editor autocomplete and typechecking work, so let it finish.
-
-If you ever see weird import or type errors later, re-running `npm install` (or just `npx nuxt prepare`) regenerates those stubs and usually clears it up.
-
-## Step 2: set up your environment file
-
-Copy the template and fill in what you need:
-
-```bash
-cp .env.example .env
-```
-
-Open `.env`. The good news is that for plain local development, the defaults already work. The two values that matter to get going are:
-
-- `DATABASE_URL=file:./db.sqlite` (leave as is)
-- `AUTH_SECRET=...` (set this to any random string for local use)
-
-For a real secret, generate one with:
-
-```bash
-openssl rand -hex 32
-```
-
-Everything else in `.env.example` is commented out and optional. Stripe, Google and Microsoft OAuth, email sending, and the Anthropic AI assistant all degrade gracefully when their keys are missing. For example, with no `ANTHROPIC_API_KEY` the assistant falls back to a built in heuristic responder and makes no external calls. So you can wire those up later, only when you actually want to test that specific feature.
-
-## Step 3: set up the database
-
-Create the database tables from the schema:
-
-```bash
-npm run db:push
-```
-
-This uses Drizzle Kit to push the current schema into your SQLite file. Run it once on a fresh clone, and again any time the schema changes.
-
-To get some data to look at, seed it:
-
-```bash
 npm run db:seed
-```
-
-This populates the database with sample records so the dashboard, rosters, and dispatch views have something to show. If you ever want a clean slate, delete `db.sqlite`, then run `db:push` and `db:seed` again.
-
-## Step 4: start the dev server
-
-```bash
 npm run dev
 ```
 
-Wait for it to print the local URL, then open:
+then http://localhost:3000. `db:seed` adds a sample company and prints how to sign in. leave it out if you'd rather register your own.
 
-```
-http://localhost:3000
-```
+there is no `.env` to fill in. if you want to change something, `.env.example` lists every setting.
 
-You should land on the marketing site. The dev server has hot reload, so saving a file updates the browser without a manual refresh. Leave it running while you work.
+- mails, such as invites and password links, are printed in the terminal instead of sent.
+- to start over, stop the app and delete `db.sqlite`, `db.sqlite-wal` and `db.sqlite-shm`.
 
-To stop it, press `Ctrl+C` in that terminal.
-
-### Logging in
-
-The public pages (home, features, pricing, about, blog) are open to everyone. Anything under the app itself, like `/dashboard`, requires a login and will bounce you to `/login` if you are signed out. Register a new account from `/register`, or use a seeded account if the seed script printed credentials.
-
-## Running a production build locally
-
-When you want to check the real, optimized build rather than the dev server:
-
-```bash
-npm run build
-npm run preview
-```
-
-`build` compiles the app into `.output`. `preview` then serves that build, again on `http://localhost:3000`. This is the closest thing to what runs in production, so it is worth doing before you ship anything significant.
-
-For a fully static export instead, there is `npm run generate`, but the standard path for this app is `build` plus `preview`.
-
-## The full command reference
-
-Every script below comes straight from `package.json`.
-
-| Command | What it does |
+| command | |
 | --- | --- |
-| `npm run dev` | Start the dev server with hot reload on port 3000. |
-| `npm run build` | Build the production bundle into `.output`. |
-| `npm run preview` | Serve the production build locally. |
-| `npm run generate` | Produce a static site export. |
-| `npm run db:push` | Apply the Drizzle schema to your database. |
-| `npm run db:seed` | Load sample data into the database. |
-| `npm run lint` | Run ESLint across the project. |
-| `npm run typecheck` | Prepare Nuxt types, then run the TypeScript compiler with no emit. |
-| `npm run test` | Run the unit and integration tests once. |
-| `npm run test:watch` | Run tests in watch mode. |
-| `npm run test:coverage` | Run tests and produce a coverage report. |
-| `npm run test:e2e` | Run the Playwright end to end tests. |
+| `npm run dev` | runs the app and reloads it as you edit. for another port, `NUXT_PUBLIC_APP_URL=http://localhost:3001 npm run dev -- --port 3001`, so that links in mails lead there too |
+| `npm run build` | makes the real thing, in `.output` |
+| `npm start` | runs what `build` made |
+| `npm run db:seed` | adds the sample company, but only to a database with nobody in it |
+| `npm run db:migrate` | brings the database up to date. starting the app does that too |
+| `npm run reset-link -- someone@example.com` | prints a link that lets them choose a new password |
+| `npm run lint`, `npm run typecheck`, `npm test`, `npm run test:e2e` | the checks, see the [readme](README.md#tests) |
 
-Testing is covered in detail in `howtoteststuff.md`.
+to change the schema, add the next numbered file in `server/db/migrations/` and change `server/db/schema.ts` to match. don't edit a file that has already run somewhere.
 
-## Optional integrations and when to bother
-
-You only need these if you are working on the matching feature.
-
-- **Stripe (billing).** Set `STRIPE_SECRET_KEY`, `STRIPE_PUBLISHABLE_KEY`, and `STRIPE_WEBHOOK_SECRET`. The webhook secret is required for verifying incoming Stripe events.
-- **OAuth login.** Set the Google or Microsoft client id and secret pairs. The callback URLs are listed as comments next to each key in `.env.example`.
-- **Email.** Set `EMAIL_PROVIDER`, `EMAIL_API_KEY`, and `EMAIL_FROM`. With these blank, the app logs emails to the console instead of sending them, which is fine for development.
-- **AI assistant.** Set `ANTHROPIC_API_KEY` to use the real model. Leave it blank to use the offline fallback.
-- **Production database (Turso).** For deploying, set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` instead of the local SQLite file.
-
-## Troubleshooting
-
-**The app loads but every page is blank.**
-This usually means Nuxt's generated files are stale or mismatched. Stop the server, delete the `.nuxt` folder, then start again:
+## on a server
 
 ```bash
-rm -rf .nuxt
-npm run dev
+npm ci
+npm run build
+npm start
 ```
 
-**Port 3000 is already in use.**
-Something else is on that port, often a dev server you forgot to stop. Find and stop it, or start on a different port:
+`npm start` reads `.env` if there is one. these four need a value of your own:
 
-```bash
-npm run dev -- --port 3001
-```
+| | |
+| --- | --- |
+| `NUXT_PUBLIC_APP_URL` | the address people type, such as `https://roster.example.com`. links in mails use it, and https in it turns on secure cookies |
+| `AUTH_SECRET` | at least 32 characters, from `openssl rand -hex 32`. two-step and webhook secrets in the database are encrypted with it, so keep a copy where you keep your backups |
+| `DATABASE_URL` | `file:/var/lib/syntraq/db.sqlite`, or anywhere else that is still there after an update |
+| `TRUSTED_PROXIES` | how many proxies stand between people and the app, usually `1`. left at 0 behind a proxy, the whole world shares one address and so one allowance of sign-ins |
 
-**Type or import errors right after cloning.**
-Run `npx nuxt prepare` to regenerate the type stubs, then reopen your editor.
+it listens on port 3000 on every interface. `PORT` and `HOST` change that. put something that does https in front of it, and don't let that hold back or time out `/api/live`, which stays open for as long as a tab does.
 
-**Database errors or missing tables.**
-You probably skipped the schema push. Run `npm run db:push`, and `npm run db:seed` if you also want data.
+- it is one process with one file. of two copies side by side, neither would tell its open boards about changes made through the other, and a serverless host has no disk to keep the file on.
+- `/api/health` answers `{"status":"ok"}` while the database can be read.
+- to back up while it runs: `sqlite3 db.sqlite ".backup 'copy.sqlite'"`. copying only the file can miss what was saved last, because that sits in `db.sqlite-wal` for a while.
+- to update: get the new code and run the same three commands. boards that are open reconnect by themselves.
 
-**A feature complains about a missing key.**
-Check the relevant section in `.env.example`. Most integrations are optional and have a fallback, so confirm whether you actually need that key for what you are doing.
+## for your own company
 
-**Changes to `.env` are not taking effect.**
-Environment variables are read at startup. Stop the dev server and start it again after editing `.env`.
+register first. that makes you the admin, and everyone else comes in by invite, under settings, team.
 
-That is the whole loop: install, configure, push the schema, seed, and run. Once it is up, you rarely touch anything but `npm run dev`.
+- set `DEFAULT_PLAN=enterprise`. otherwise the free plan stops you at five crew and three sign-ins.
+- registering stays open, so anyone who can reach the app can start a company next to yours. they can't see yours. if you don't want them there, have your proxy refuse `/api/auth/register`, and leave google and microsoft off, since those can start one too.
+
+## the optional parts
+
+each is off until its settings are there.
+
+- **mail** goes out through resend: `EMAIL_PROVIDER=resend`, `EMAIL_API_KEY`, `EMAIL_FROM`. without it an invite gives you the link to pass on, and `npm run reset-link` makes one for a forgotten password.
+- **google and microsoft**: an id and a secret for each, and `/api/auth/oauth/google/callback` or `/api/auth/oauth/microsoft/callback` after your address as the callback. people connect theirs under settings, account.
+- **stripe**: the secret key, the two price ids, and a webhook to `/api/billing/webhook` with the three `customer.subscription` events and its signing secret. without it nobody can pay, and every company is on `DEFAULT_PLAN`.
+- **ask**: `ANTHROPIC_API_KEY`. every question costs you money and sends the next two weeks of the roster to anthropic.
+- **a public demo**: `DEMO_MODE=true` puts a button on the front page that opens a copy of the sample company. each visitor gets their own, it is deleted after a day, and it can't send mail or webhooks, make keys or use ask.
+
+## coming from version one
+
+stop it and copy the database first: `db.sqlite`, and `db.sqlite-wal` and `db.sqlite-shm` if they are there. version one can't use the file once this version has opened it, so that copy is the only way back.
+
+then `npm ci`, `npm run build`, `npm start`. there is no `db:push` any more. the tables change on the first start, all of them or none.
+
+before that first start:
+
+- **`AUTH_SECRET` needs 32 characters or more**, or it won't start. don't change it after that: codes from authenticator apps would stop working, and so would every webhook.
+- `TURSO_*`, `STRIPE_PUBLISHABLE_KEY`, `ANALYTICS_ENABLED`, `LOG_LEVEL` and `REDIS_URL` aren't read and can go. `STRIPE_PRICE_PRO`, `STRIPE_PRICE_ENTERPRISE`, `TRUSTED_PROXIES` and `DEFAULT_PLAN` are new.
+
+what people will notice:
+
+- **everyone signs in once more.** passwords, authenticator apps, recovery codes and connected google or microsoft accounts are kept. one address gets 20 sign-ins in 15 minutes, and a two-step code counts as one, so a big office needs a few rounds.
+- **every company starts on utc**, so "today" can begin at the wrong hour. admins are asked to pick a time zone on the today page.
+- double bookings that version one let through are on the list next to the roster, along with short rest and long weeks. nothing is moved for you.
+- each vehicle has one seat until you say otherwise.
+- new passwords need 10 characters. old ones still work.
+
+what your other systems will notice:
+
+- **webhooks are signed differently.** `x-webhook-signature`, a plain hmac of the body, is now `x-syntraq-signature`, which covers the time as well. [the readme](README.md#webhooks) has a function that checks it. the secrets are the same as before. the event is in `x-syntraq-event`, the body has `id` and `createdAt` where `timestamp` was, and the address has to be https.
+- **webhooks really go out now**, and so do rules that tell someone. version one only sent the ones you made with the test button.
+- webhooks and rules for `workflow.created`, `escalation.created` and `escalation.resolved` are switched off, because those events are gone. so are rules that did anything other than tell someone. a webhook that listened to everything listens to the ten events there are.
+- api keys and the four lists work as before, without `companyId` in the rows. `/api/public/health` and `/api/status` became `/api/health`. `/api/public/features` and `/api/public/status` are gone.
+
+what is gone:
+
+- recording and replaying sessions, the scores made from them, and tracking what people click
+- escalations, predictions, insights and the uptime strip
+- the assistant's built-in answers, and its workflow generator. without a key there is no assistant
+- the tutorials, the blog, the features and about pages, and the 3d scenes
+- the offline copy a browser kept. it is removed on the next visit
+- picking a paid plan without paying. companies that did keep the plan they have
+
+old tables with rows in them stay in the file, though nothing reads them: `replay_sessions`, `replay_events`, `behavior_events`, `onboarding_progress` and `escalations`. empty ones are dropped. the webhook log only goes back 30 days now and the api log 90, so older lines go on the first start.
+
+bookmarks to the old pages lead to the new ones: dashboard is today, dispatch is the roster by vehicle, maintenance is fleet, workflows are checklists, and integrations, audit and billing are under settings.
+
+## when something's wrong
+
+| | |
+| --- | --- |
+| `AUTH_SECRET has to be set to at least 32 characters` | it does. see [on a server](#on-a-server) |
+| `its secret was stored with another AUTH_SECRET` | put the old `AUTH_SECRET` back. if it is lost, people sign in with a recovery code and set up two-step again, and each webhook has to be made again |
+| `the database already has people in it` | the seed only fills an empty one. point `DATABASE_URL` somewhere else, or start over |
+| `address already in use` | something else is on that port. `PORT=3001 npm start` |
+| `was compiled against a different Node.js version` | you changed node. `npm rebuild better-sqlite3`, then build again |
+| everyone gets "too many requests" at once | the app sits behind a proxy and `TRUSTED_PROXIES` is 0 |
+| "your browser didn't keep the sign-in cookie" | `NUXT_PUBLIC_APP_URL` says https but the page was opened without it |
+| "that request came from another site" | `NUXT_PUBLIC_APP_URL` isn't the address in the browser, and the proxy changed the host |
+| "this may be out of date" won't go away, or changes by others take a minute | the proxy holds `/api/live` back. it has to pass it on as it comes, and not cut it off |
+| a change to `.env` does nothing | it is read when the app starts |

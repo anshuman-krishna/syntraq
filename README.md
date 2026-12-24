@@ -1,123 +1,173 @@
-## syntraq
+# syntraq
 
-personal project. still evolving.
+a roster for crews that drive, dig and haul. move a shift and it tells you what that breaks: who is in two places at once, who hasn't had their rest, which truck is in the shop.
 
-most operational tools are glorified spreadsheets. they store data, they show data, and that's about it. syntraq is an attempt at something different: a platform that actually observes how work happens and helps people get better at it over time.
+personal project. nuxt, sqlite, one process.
 
-built for teams that operate in the real world. trucking, field services, hydrovac, logistics. the kind of work where a missed shift or a bad schedule costs real money and real time.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/roster-dark.png">
+  <img src="docs/roster.png" alt="a week on the roster, with a row for each person, a column for each day and a list of five problems beside it">
+</picture>
 
----
+that is next week at the sample company. the five problems were left in on purpose.
 
-## what it does
+## try it
 
-at its core, syntraq combines scheduling, real-time collaboration, behavioral tracking, and workflow automation into one system. but the point isn't just having all of that in one place.
-
-the point is that these things talk to each other. a shift change triggers a notification, updates the timeline, logs the action for replay later, and feeds into analytics. nothing lives in isolation.
-
----
-
-## key pieces
-
-**roster and scheduling** - drag and drop shift management, timeline view, real-time sync across users, conflict detection. shifts aren't just placed, they're validated and analyzed.
-
-**adaptive tutorials** - the interface teaches itself. highlights elements, walks users through flows step by step, picks up where they left off. no onboarding docs, no training videos.
-
-**replay system** - users can replay past sessions and see exactly what happened, what actions were taken, where time was wasted. this feeds into training, scoring, and guided walkthroughs.
-
-**intelligence layer** - predictive scheduling, anomaly detection (overlaps, idle time, overwork), trend insights. surfaces problems before they become visible.
-
-**ai assistant** - contextual, built into the system. answers questions, explains behavior, generates workflows, helps during replay.
-
-**collaboration** - team chat (global and contextual), inline comments on shifts and workflows, approval flows, escalation. everything ties back to actual operational data.
-
-**real-time updates** - shift changes propagate instantly, activity feeds update live, presence indicators show who's active. runs on a lightweight sse layer.
-
-**workflows** - step-based definitions, ai-generated flows, reusable templates. lets teams standardize how they operate without writing code.
-
-**analytics** - utilization tracking, inefficiency detection, predictive warnings. designed to answer "what should we do next" instead of just "what happened."
-
-**api and automation** - api key system, webhook triggers, event-driven automation. early stage, but the goal is for syntraq to work as infrastructure other tools can plug into.
-
----
-
-## tech
-
-frontend: nuxt 4 (typescript), tailwindcss, three.js, pinia
-
-backend: nitro server, drizzle orm, sqlite (turso-ready)
-
-auth: lucia auth (email/password, google sso, microsoft sso)
-
-other: stripe billing, resend email, sse for realtime
-
-architecture is strict mvc. controllers handle requests, services handle logic, models handle data. frontend is split into components, modules, composables, and stores. multi-tenant from the ground up.
-
----
-
-## three.js usage
-
-three.js isn't decoration here. it's used for fleet visualization, interactive scheduling timelines, avatar customization, spatial dashboards. all scenes are lazy loaded and kept low-poly to stay out of the main thread's way.
-
----
-
-## security
-
-- input validation on every endpoint
-- no raw sql (drizzle handles it)
-- xss and csrf protection
-- rate limiting on sensitive routes
-- api keys are hashed
-- client input is never trusted
-
----
-
-## performance
-
-- heavy components are lazy loaded
-- three.js scenes are optimized and throttled
-- queries are tuned, caching is used where it makes sense
-- realtime updates are controlled, not firehosed
-
----
-
-## current state
-
-the system has a working frontend and backend, real-time layer, intelligence features, collaboration tools, billing, onboarding, and a marketing site. it's deployable and usable, but still being built out.
-
----
-
-## why
-
-most tools help you do work. very few help you understand it or improve it. syntraq is built around that gap.
-
----
-
-## setup
-
-use a standard local node installation in your terminal. on macOS, app-bundled runtimes can trip native addon loading for packages like `better-sqlite3`, `rollup`, or `oxc`.
-
-install dependencies:
+you need node 22.12 or newer.
 
 ```bash
 npm install
-```
-
-run the dev server:
-
-```bash
+npm run db:seed
 npm run dev
 ```
 
-build for production:
+open http://localhost:3000. the board on the front page works without signing in. for the rest, the password is `harrow-creek-demo` for all three:
+
+| sign in as | role | what that gets you |
+| --- | --- | --- |
+| dana@harrowcreek.example | admin | everything |
+| hana@harrowcreek.example | manager | plans the week, runs the crew and the fleet, answers sign-offs |
+| marcus@harrowcreek.example | operator | sees the roster, starts and finishes his own shifts, fills in checklists |
+
+[howtorunstuff.md](howtorunstuff.md) covers a real server, the optional parts, and [coming from version one](howtorunstuff.md#coming-from-version-one).
+
+## what it checks
+
+every change is checked while you drag and again on the server before it is saved, by the same function (`shared/roster.ts`).
+
+it won't save:
+
+- one person on two shifts at once
+- more people on a vehicle than it has seats
+
+it saves these, but says so, and keeps them on a list until they are sorted out:
+
+- too few hours off between two shifts
+- too many hours in a week
+- a vehicle that is in the shop that day
+- a vehicle whose inspection has run out by then
+- someone who has left
+
+the limits are 10 hours off and 60 hours a week until an admin changes them. they are numbers you pick, not a reading of hours-of-service law.
+
+## planning together
+
+- boards that are open somewhere else follow along. nothing moves while you are holding a shift.
+- if someone changes a shift while you have it open, the form says what they did and keeps what you typed. a save that crosses theirs is refused first.
+- every change is kept with who made it. "history" steps back through the week.
+- ctrl z takes back your own last changes, up to 50, unless someone has touched the shift since.
+- "fill week" copies the week before or a pattern you saved. it adds what fits and lists what it left out.
+- without a connection the page stays as it was, says it may be out of date, and catches up later.
+
+with a finger, hold a shift to pick it up. on a phone the week is a list, one day at a time, and a tap opens the shift. with a keyboard:
+
+| keys | |
+| --- | --- |
+| arrows | go from shift to shift |
+| alt and arrows | move the shift, saved when you let go of alt. escape puts it back |
+| alt, shift and arrows | in the day view, change when it ends |
+| n | add a shift |
+| t, [ and ] | this week, the week before, the week after |
+| w, d | week or day view |
+| ctrl z, ctrl shift z | undo, redo |
+| ctrl k | search |
+
+on a mac, cmd works as well as ctrl.
+
+## the rest of it
+
+- **today**: who is out, who is late, what to sort out before the end of next week, which inspections are due.
+- **crew and fleet**: people, vehicles, shop work. someone whose crew entry has the address they sign in with hears about changes to their own shifts, and can start and finish them.
+- **checklists**: written in the office, filled in on a phone. a failed step needs a word on what is wrong.
+- **sign-offs**: ask a manager to agree to a shift or to shop work. nobody can answer their own.
+- **chat**, in three channels, and comments on a shift.
+- **hours**: rostered and worked, nights and weekends for each person, days out for each vehicle. hours, shifts, crew, vehicles and the activity log all come as csv.
+- **rules**: when something happens, tell someone. "when a checklist is finished and failed is over 0" is a good first one.
+- **ask**: a panel that answers questions about the next two weeks. it is off unless the server has an anthropic key, because every question sends the roster along: names, roles, vehicles, times and notes, but no email addresses or phone numbers. it can't change anything.
+
+operators see the roster. managers also change it, along with crew, fleet and checklists, and see hours. admins do all that, and the team, settings, plan, api keys, webhooks, rules and the activity log.
+
+## api
+
+read only. make a key under settings, integrations, and pick what it may read.
 
 ```bash
+curl -H "Authorization: Bearer $KEY" "https://your.host/api/public/shifts?date=2026-12-28"
+```
+
+| path under /api/public | the key needs | |
+| --- | --- | --- |
+| /employees, /employees/:id | employees | |
+| /shifts, /shifts/:id | shifts | filter with `date=2026-12-28` and `status=scheduled`, `active`, `completed` or `cancelled` |
+| /vehicles, /vehicles/:id | vehicles | |
+| /workflows | workflows | the checklists |
+
+a list answers `{ "data": [...], "total": 12 }`, a single one `{ "data": {...} }`. a key gets 300 requests a minute.
+
+## webhooks
+
+ten events, listed in `shared/events.ts`. each arrives as a post:
+
+```json
+{
+  "id": "0f3c5a1be2d94c7788a1c2d3",
+  "event": "shift.updated",
+  "createdAt": "2026-12-28T09:30:00.000Z",
+  "data": { "id": "...", "employeeId": "...", "vehicleId": null, "date": "2026-12-29", "startTime": "07:00", "endTime": "15:00", "status": "scheduled" }
+}
+```
+
+`x-syntraq-signature` says `t=<seconds>,v1=<hex>`. the hex is an hmac-sha256 of the seconds, a dot and the body as it arrived, made with the webhook's secret. in node:
+
+```js
+import { createHmac, timingSafeEqual } from 'node:crypto'
+
+export function isFromSyntraq(secret, signature, rawBody) {
+  const { t, v1 } = Object.fromEntries(signature.split(',').map(part => part.split('=')))
+  const expected = createHmac('sha256', secret).update(`${t}.${rawBody}`).digest()
+  const given = Buffer.from(v1 ?? '', 'hex')
+  const fresh = Math.abs(Date.now() / 1000 - t) < 300
+  return fresh && given.length === expected.length && timingSafeEqual(given, expected)
+}
+```
+
+answer with any 2xx within five seconds. otherwise it comes again after 30 seconds and once more five minutes later, with the same id, so you can tell a repeat (a restart of the server drops the ones still waiting). after ten failed deliveries in a row the webhook is switched off and the admins are told.
+
+## how it's put together
+
+typescript, nuxt 4, drizzle over sqlite, zod for whatever comes in. sessions, two-step codes, live updates and webhooks are plain code in here, not a service you sign up for.
+
+- `shared/` is what the browser and the server agree on: the roster check, dates, roles, plans, events, what a request may contain.
+- `server/api/` has one file for each route. each one goes through `defineRoute`, which makes it say who may call it. tests go through those files, so a new route is covered the day it's added: called signed out, as an operator, as a manager, and with ids from another company.
+- `server/services/` does the work and `server/db/` holds the schema and plain sql migrations, which run when the server starts.
+- `app/` is the interface. live updates are server-sent events that say what kind of thing changed, and the page asks for it again.
+
+times are the company's wall clock, so a shift across the night the clocks change is an hour off in the totals.
+
+## security
+
+- passwords are argon2 hashes. sessions, api keys, reset and invite links are stored as hashes, two-step and webhook secrets are encrypted.
+- two-step codes work once. changing a password or two-step, or connecting an account, asks who is there first.
+- signing in with google or microsoft uses state, pkce and a nonce, and never opens an account just because the address matches.
+- scripts need a nonce from the server, and a change has to come from the same origin.
+- webhooks can't reach private addresses and don't follow redirects.
+- sign-ins are limited by address and by account, requests by person.
+
+## tests
+
+```bash
+npm run lint
+npm run typecheck
+npm test
 npm run build
+npx playwright install chromium
+npm run test:e2e
 ```
 
-preview the production build:
+`npm test` runs the real routes against a real database, a fresh one for each file. `test:e2e` drives the production build in a browser and fails if the server logs an error. all of it runs on every push.
 
-```bash
-npm run preview
-```
+## what it doesn't do
 
-more info in the [nuxt deployment docs](https://nuxt.com/docs/getting-started/deployment).
+- payroll, invoices, gps or driving-hours logs.
+- work offline. it waits for the connection and says so.
+- run on more than one server. limits, live updates and webhook retries live in the memory of one process, next to one database file.
