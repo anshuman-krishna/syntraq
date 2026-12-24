@@ -12,6 +12,9 @@ export const money = (cents: number) => (cents / 100).toLocaleString(undefined, 
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString()} ${n === 1 ? one : many}`
 
+// text that couldn't be sent goes back in front of what has been typed since
+export const putBack = (unsent: string, typed: string, gap = ' ') => typed ? `${unsent}${gap}${typed}` : unsent
+
 export function browserTimezone(): string {
   return Intl.DateTimeFormat().resolvedOptions().timeZone
 }

@@ -82,18 +82,24 @@ onMounted(load)
 watch(channel, load)
 
 const text = ref('')
-const sending = ref(false)
+// on their way, one after the other so they arrive in the order they were written
+const unsent = ref<{ channelId: string, content: string }[]>([])
 async function send() {
   const content = text.value.trim()
-  if (!content || sending.value) return
-  sending.value = true
-  try {
-    add([await $fetch<Message>('/api/messages', { method: 'POST', body: { channelId: channel.value, content } })])
-    text.value = ''
-  } catch (cause) {
-    fail(cause)
-  } finally {
-    sending.value = false
+  if (!content) return
+  text.value = ''
+  unsent.value.push({ channelId: channel.value, content })
+  void toEnd()
+  if (unsent.value.length > 1) return
+  while (unsent.value[0]) {
+    try {
+      add([await $fetch<Message>('/api/messages', { method: 'POST', body: unsent.value[0] })])
+      unsent.value.shift()
+    } catch (cause) {
+      text.value = putBack(unsent.value.map(message => message.content).join('\n'), text.value, '\n')
+      unsent.value = []
+      fail(cause)
+    }
   }
 }
 function onEnter(event: KeyboardEvent) {
@@ -141,11 +147,14 @@ const sameRun = (index: number) => {
               {{ message.content }}
             </p>
           </template>
+          <p v-for="(message, index) in unsent.filter(message => message.channelId === channel)" :key="index" class="whitespace-pre-line break-words text-ink-3">
+            {{ message.content }}
+          </p>
         </LoadState>
       </div>
       <form class="flex items-end gap-2 border-t border-line p-3" @submit.prevent="send">
         <textarea v-model="text" class="input resize-none" rows="1" :aria-label="`message to ${channel}`" :placeholder="`message ${channel}`" maxlength="2000" @keydown.enter="onEnter" />
-        <button class="btn btn-main" :disabled="sending || !text.trim()">
+        <button class="btn btn-main" :disabled="!text.trim()">
           send
         </button>
       </form>

@@ -1,4 +1,4 @@
-import { expect, signIn, test, visit } from './fixtures'
+import { expect, openDemo, signIn, test, visit } from './fixtures'
 
 const EVERYONE = ['/today', '/roster', '/crew', '/fleet', '/checklists', '/approvals', '/chat', '/settings/account', '/settings/notifications']
 const PAGES = {
@@ -21,6 +21,36 @@ for (const who of ['marcus', 'hana', 'dana'] as const) {
     }
   })
 }
+
+test('what is typed while a message is on its way stays', async ({ page }) => {
+  await openDemo(page)
+  await page.getByRole('link', { name: 'chat', exact: true }).click()
+  const box = page.getByLabel('message to dispatch')
+  const arrived = async () => {
+    const { messages } = await (await page.request.get('/api/messages?channelId=dispatch')).json() as { messages: { content: string }[] }
+    return messages.slice(-2).map(message => message.content)
+  }
+  let arrive!: () => void
+  const line = new Promise<void>(done => arrive = done)
+  await page.route('**/api/messages', async (route) => {
+    await line
+    await route.continue()
+  })
+  await box.fill('truck 5 is back')
+  await box.press('Enter')
+  await box.pressSequentially('needs washing')
+  await box.press('Enter')
+  await box.pressSequentially('no hur')
+  arrive()
+  await expect.poll(arrived).toEqual(['truck 5 is back', 'needs washing'])
+  await expect(box).toHaveValue('no hur')
+
+  // and nothing is lost when it doesn't get through
+  await page.route('**/api/messages', route => route.fulfill({ status: 400 }))
+  await box.press('Enter')
+  await expect(page.getByRole('log')).not.toContainText('no hur')
+  await expect(box).toHaveValue('no hur')
+})
 
 test('a message shows up on the other person\'s screen', async ({ page, browser }) => {
   await signIn(page, 'dana')

@@ -4,18 +4,21 @@ const turns = ref<{ role: 'user' | 'assistant', content: string }[]>([])
 const question = ref('')
 const { busy, error, save } = useSave()
 const end = useTemplateRef('end')
+const toEnd = () => nextTick(() => end.value?.scrollIntoView({ block: 'end' }))
 
 async function ask() {
   const content = question.value.trim()
   if (!content || busy.value) return
-  const reply = await save(() => $fetch('/api/assistant', {
-    method: 'POST', body: { messages: [...turns.value.slice(-10), { role: 'user', content }] },
-  }))
-  if (!reply) return
-  turns.value.push({ role: 'user', content }, { role: 'assistant', content: reply.answer })
   question.value = ''
-  await nextTick()
-  end.value?.scrollIntoView({ block: 'end' })
+  turns.value.push({ role: 'user', content })
+  void toEnd()
+  const reply = await save(() => $fetch('/api/assistant', { method: 'POST', body: { messages: turns.value.slice(-11) } }))
+  if (reply) turns.value.push({ role: 'assistant', content: reply.answer })
+  else {
+    turns.value.pop()
+    question.value = putBack(content, question.value)
+  }
+  void toEnd()
 }
 </script>
 

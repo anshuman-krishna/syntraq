@@ -3,13 +3,14 @@ const { shiftId } = defineProps<{ shiftId: string }>()
 const { data, refresh } = useLoad('/api/comments', { query: { shiftId } })
 refreshOn(['comments'], refresh)
 const text = ref('')
-const { busy, error, save } = useSave()
+const { busy, error, save } = useSave(() => 'your comment')
 const { fail } = useToast()
 
 async function post() {
-  if (!await save(() => $fetch('/api/comments', { method: 'POST', body: { shiftId, content: text.value } }))) return
+  const content = text.value
   text.value = ''
-  await refresh()
+  if (await save(() => $fetch('/api/comments', { method: 'POST', body: { shiftId, content } }))) return refresh()
+  text.value = putBack(content, text.value)
 }
 async function resolve(id: string, resolved: boolean) {
   await $fetch(`/api/comments/${id}`, { method: 'PATCH', body: { resolved } }).catch(fail)
