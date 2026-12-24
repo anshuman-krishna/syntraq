@@ -21,14 +21,20 @@ const error = shallowRef<unknown>(null)
 const list = useTemplateRef('list')
 const toEnd = () => nextTick(() => list.value?.scrollTo({ top: list.value.scrollHeight }))
 
+// pages, live messages and the reply to your own can overlap, and don't always come in order
+function merge(found: Message[]) {
+  const all = new Map([...messages.value, ...found].map(message => [message.id, message]))
+  messages.value = [...all.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+}
 async function load() {
   loaded.value = false
   error.value = null
+  messages.value = []
   const asked = channel.value
   try {
     const page = await $fetch('/api/messages', { query: { channelId: asked } })
     if (asked !== channel.value) return
-    messages.value = page.messages
+    merge(page.messages)
     more.value = page.more
     loaded.value = true
     await toEnd()
@@ -41,20 +47,33 @@ async function loadOlder() {
   const from = list.value!.scrollHeight
   const page = await $fetch('/api/messages', { query: { channelId: channel.value, before } }).catch(fail)
   if (!page) return
-  messages.value = [...page.messages, ...messages.value]
+  merge(page.messages)
   more.value = page.more
   await nextTick()
   list.value!.scrollTop = list.value!.scrollHeight - from
 }
-function add(message: Message) {
-  if (message.channelId !== channel.value || messages.value.some(other => other.id === message.id)) return
+function add(found: Message[]) {
+  const here = found.filter(message => message.channelId === channel.value)
+  if (here.length === 0) return
   const { scrollTop = 0, scrollHeight = 0, clientHeight = 0 } = list.value ?? {}
-  messages.value.push(message)
+  merge(here)
   // don't pull someone away from what they scrolled up to read
-  if (message.userId === user.value?.id || scrollHeight - scrollTop - clientHeight < 80) void toEnd()
+  if (here.at(-1)!.userId === user.value?.id || scrollHeight - scrollTop - clientHeight < 80) void toEnd()
+}
+async function catchUp() {
+  const asked = channel.value
+  const page = await $fetch('/api/messages', { query: { channelId: asked } }).catch(() => null)
+  if (!page || asked !== channel.value) return
+  // with a whole page missed, what's on screen doesn't join up with it any more
+  if (page.more && !page.messages.some(message => messages.value.some(other => other.id === message.id))) {
+    messages.value = []
+    more.value = true
+  }
+  add(page.messages)
 }
 onLive((event) => {
-  if (event.type === 'message') add(event.message)
+  if (event.type === 'message') add([event.message])
+  else if (event.type === 'missed') void catchUp()
 })
 onMounted(load)
 watch(channel, load)
@@ -66,7 +85,7 @@ async function send() {
   if (!content || sending.value) return
   sending.value = true
   try {
-    add(await $fetch<Message>('/api/messages', { method: 'POST', body: { channelId: channel.value, content } }))
+    add([await $fetch<Message>('/api/messages', { method: 'POST', body: { channelId: channel.value, content } })])
     text.value = ''
   } catch (cause) {
     fail(cause)

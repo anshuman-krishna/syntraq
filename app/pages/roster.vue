@@ -32,7 +32,8 @@ onMounted(async () => {
   tick()
   const timer = setInterval(tick, 30_000)
   onBeforeUnmount(() => clearInterval(timer))
-  await go(date.value)
+  // the board kept from last time shows at once, but nobody told it what changed since
+  await roster.load(date.value)
   const wanted = roster.shifts.find(shift => shift.id === route.query.shift)
   if (wanted) openShift(wanted)
 })
@@ -41,9 +42,6 @@ watch(() => route.query, async (query) => {
   await go(query.date)
   const wanted = roster.shifts.find(shift => shift.id === query.shift)
   if (wanted) openShift(wanted)
-})
-refreshOn(['roster', 'crew', 'fleet'], () => {
-  if (!draft.value && !history.value) return roster.load()
 })
 const shiftBy = (direction: number) => go(addDays(date.value, direction * (view.value === 'week' ? 7 : 1)))
 
@@ -56,6 +54,18 @@ const problemsOnly = ref(false)
 const history = ref<{ changes: RosterChange[], step: number } | null>(null)
 const draft = ref<Shift | null>(null)
 const editing = ref<{ shift: Shift | null, defaults: Partial<Shift> } | null>(null)
+
+// nothing moves under someone's hand, or while they look at the past. it's made up for right after
+const held = computed(() => Boolean(draft.value || history.value))
+let behind = false
+function catchUp() {
+  behind = held.value
+  if (!behind) return roster.load()
+}
+refreshOn(['roster', 'crew', 'fleet'], catchUp)
+watch(held, () => {
+  if (behind) void catchUp()
+})
 
 // stepping back undoes the later changes on top of what is there now
 const past = computed(() => {

@@ -1,31 +1,62 @@
 import type { LiveMessage } from '#shared/events'
 
 type Topic = Extract<LiveMessage, { type: 'changed' }>['topic']
+// 'missed' is said here: the connection was gone for a while, and so is what was sent meanwhile
+type Heard = LiveMessage | { type: 'missed' }
 
-const listeners = new Set<(message: LiveMessage) => void>()
+// the server says something every 25 seconds, so this much silence means nobody is there
+const SILENCE = 70_000
+const RETRY = 5_000
+
+const listeners = new Set<(message: Heard) => void>()
 let source: EventSource | undefined
+let timer: ReturnType<typeof setTimeout> | undefined
+let missed = false
 
-export function connectLive(onDrop: () => void) {
-  if (source) return
-  source = new EventSource('/api/live')
-  source.onmessage = (event: MessageEvent<string>) => {
-    const message = JSON.parse(event.data) as LiveMessage
-    for (const listener of listeners) listener(message)
+function tell(message: Heard) {
+  for (const listener of listeners) listener(message)
+}
+
+export function connectLive(onRefused: () => void) {
+  source?.close()
+  const stream = source = new EventSource('/api/live')
+  const again = (wait: number) => {
+    clearTimeout(timer)
+    timer = setTimeout(() => {
+      missed = true
+      connectLive(onRefused)
+    }, wait)
   }
-  // the browser reconnects by itself unless the server said no, which means signed out
-  source.onerror = () => {
-    if (source?.readyState !== EventSource.CLOSED) return
-    source = undefined
-    onDrop()
+  const heard = () => again(SILENCE)
+  heard()
+  stream.addEventListener('ping', heard)
+  stream.onopen = () => {
+    heard()
+    if (missed) tell({ type: 'missed' })
+    missed = false
+  }
+  stream.onmessage = (event: MessageEvent<string>) => {
+    heard()
+    tell(JSON.parse(event.data) as LiveMessage)
+  }
+  // the browser tries again by itself, unless the answer wasn't a stream: signed out, or a
+  // proxy in front of a server that is restarting
+  stream.onerror = () => {
+    missed = true
+    if (stream.readyState !== EventSource.CLOSED) return
+    again(RETRY)
+    onRefused()
   }
 }
 
 export function disconnectLive() {
+  clearTimeout(timer)
   source?.close()
   source = undefined
+  missed = false
 }
 
-export function onLive(listener: (message: LiveMessage) => void) {
+export function onLive(listener: (message: Heard) => void) {
   onMounted(() => listeners.add(listener))
   onBeforeUnmount(() => listeners.delete(listener))
 }
@@ -34,7 +65,7 @@ export function onLive(listener: (message: LiveMessage) => void) {
 export function refreshOn(topics: Topic[], refresh: () => unknown) {
   let timer: ReturnType<typeof setTimeout> | undefined
   onLive((message) => {
-    if (message.type !== 'changed' || !topics.includes(message.topic)) return
+    if (message.type !== 'missed' && (message.type !== 'changed' || !topics.includes(message.topic))) return
     clearTimeout(timer)
     timer = setTimeout(() => void refresh(), 150)
   })
