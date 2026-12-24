@@ -21,7 +21,7 @@ const emit = defineEmits<{ open: [shift: Shift], add: [at: { date: string, row: 
 // runs to 4 the next morning, so a night shift can be seen whole
 const HOURS = 28
 const SNAP = 15
-const LANE = 38
+const LANE = 42
 const scroller = useTemplateRef('scroller')
 const labelWidth = ref(160)
 const hour = ref(40)

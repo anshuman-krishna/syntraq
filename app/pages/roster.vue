@@ -22,6 +22,7 @@ const date = ref(asked)
 const view = ref<'week' | 'day'>('week')
 const by = ref<RowsBy>('crew')
 const week = computed(() => weekStart(date.value))
+const lastDay = computed(() => addDays(week.value, 6))
 
 async function go(to: string) {
   date.value = to
@@ -82,7 +83,7 @@ const matching = computed(() => {
   })
 })
 const inView = computed(() => view.value === 'week'
-  ? matching.value.filter(shift => shift.date >= week.value && shift.date <= roster.last)
+  ? matching.value.filter(shift => shift.date >= week.value && shift.date <= lastDay.value)
   : matching.value.filter((shift) => {
       const { start, end } = minutesInDay(shift, date.value)
       return end > 0 && start < 28 * 60
@@ -107,7 +108,7 @@ const now = computed(() => {
 })
 const title = computed(() => {
   if (view.value === 'day') return formatDay(date.value)
-  return `${formatDay(week.value)} to ${formatDay(roster.last || addDays(week.value, 6))}`
+  return `${formatDay(week.value)} to ${formatDay(lastDay.value)}`
 })
 
 // changes
@@ -165,7 +166,7 @@ async function openHistory() {
   if (history.value) return history.value = null
   editing.value = null
   try {
-    const changes = await $fetch<RosterChange[]>('/api/roster/changes', { query: { from: week.value, to: addDays(week.value, 6) } })
+    const changes = await $fetch<RosterChange[]>('/api/roster/changes', { query: { from: week.value, to: lastDay.value } })
     if (changes.length === 0) return show('nothing has been changed in this week yet')
     history.value = { changes, step: changes.length }
   } catch (error) {

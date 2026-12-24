@@ -23,7 +23,7 @@ export function toRow(by: RowsBy, id: string | null): Partial<Pick<Shift, 'emplo
 }
 
 export const timeRange = (shift: Pick<Shift, 'startTime' | 'endTime'>) =>
-  `${shift.startTime}\u2013${shift.endTime}${shift.endTime <= shift.startTime ? ' +1' : ''}`
+  `${shift.startTime}-${shift.endTime}${shift.endTime <= shift.startTime ? ' +1' : ''}`
 
 // what a shift says besides its time: whoever or whatever the row doesn't already tell you
 export function shiftCaption(shift: Shift, by: RowsBy, names: BoardNames): string {

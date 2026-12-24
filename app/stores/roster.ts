@@ -47,9 +47,8 @@ export const useRoster = defineStore('roster', () => {
   const loaded = ref(false)
   const error = shallowRef<unknown>(null)
 
-  const last = computed(() => addDays(week.value, 6))
   const conflicts = computed(() => findConflicts(shifts.value, facts.value)
-    .filter(conflict => conflict.date >= week.value && conflict.date <= last.value))
+    .filter(conflict => weekStart(conflict.date) === week.value))
   const problems = computed(() => problemsByShift(conflicts.value))
   const crewById = computed(() => new Map(facts.value.crew.map(person => [person.id, person])))
   const vehicleById = computed(() => new Map(facts.value.vehicles.map(vehicle => [vehicle.id, vehicle])))
@@ -136,7 +135,7 @@ export const useRoster = defineStore('roster', () => {
   }
 
   return {
-    week, last, shifts, facts, loaded, error, conflicts, problems, crewById, vehicleById, undoable, redoable,
+    week, shifts, facts, loaded, error, conflicts, problems, crewById, vehicleById, undoable, redoable,
     check, load, create, update, remove, undo, redo, fill,
   }
 })
