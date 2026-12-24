@@ -30,6 +30,7 @@ export default defineEventHandler((event) => {
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     'Cross-Origin-Opener-Policy': 'same-origin',
     ...(env.https ? { 'Strict-Transport-Security': 'max-age=31536000; includeSubDomains' } : {}),
-    ...(event.path.startsWith('/api/') ? { 'Cache-Control': 'no-store' } : {}),
+    // pages too. a browser that kept one would show it again on "back" after signing out
+    'Cache-Control': 'no-store',
   })
 })
