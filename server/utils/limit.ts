@@ -2,6 +2,7 @@ import type { H3Event } from 'h3'
 import { getRequestHeader, setResponseHeader } from 'h3'
 import { env } from './env'
 import { fail } from './fail'
+import { log } from './log'
 
 // counters live in this process. with more than one instance each keeps its own count.
 const windows = new Map<string, { count: number, resetAt: number }>()
@@ -62,11 +63,20 @@ export function resetLimits() {
   windows.clear()
 }
 
+let warned = false
+
 // x-forwarded-for is written by whoever sends the request, so only the entries added by
 // proxies we were told about count
 export function clientIp(event: H3Event): string {
   const direct = event.node.req.socket?.remoteAddress ?? 'unknown'
-  if (env.trustedProxies < 1) return direct
-  const hops = (getRequestHeader(event, 'x-forwarded-for') ?? '').split(',').map(hop => hop.trim()).filter(Boolean)
+  const forwarded = getRequestHeader(event, 'x-forwarded-for')
+  if (env.trustedProxies < 1) {
+    if (forwarded && !warned) {
+      warned = true
+      log.warn('requests carry x-forwarded-for but TRUSTED_PROXIES is 0. behind a proxy, that puts every visitor under one rate limit')
+    }
+    return direct
+  }
+  const hops = (forwarded ?? '').split(',').map(hop => hop.trim()).filter(Boolean)
   return hops.at(-env.trustedProxies) ?? direct
 }
