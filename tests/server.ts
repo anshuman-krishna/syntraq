@@ -29,7 +29,7 @@ function filesIn(dir: string): string[] {
     .flatMap(entry => entry.isDirectory() ? filesIn(join(dir, entry.name)) : [join(dir, entry.name)])
 }
 
-export async function loadRoutes(): Promise<RouteFile[]> {
+async function loadRoutes(): Promise<RouteFile[]> {
   return Promise.all(filesIn(API).sort().map(async (full) => {
     const file = full.slice(API.length + 1)
     const [, name, method] = /^(.*)\.(get|post|put|patch|delete)\.ts$/.exec(file) ?? []

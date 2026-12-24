@@ -197,7 +197,7 @@ export function conflictsOf(crewIds: string[], conflicts: Conflict[], shifts: Sh
 }
 
 // how long before a shift begins someone can clock in, in minutes
-export const START_EARLY = 120
+const START_EARLY = 120
 
 // `now` is minutesNowIn() the company's timezone
 export function canStart(shift: Pick<Shift, 'date' | 'startTime' | 'endTime'>, now: number): boolean {

@@ -25,7 +25,7 @@ export function listPlans() {
   }).from(plans).orderBy(plans.price).all()
 }
 
-export function shiftsInMonth(companyId: string, date: string): number {
+function shiftsInMonth(companyId: string, date: string): number {
   const month = date.slice(0, 7)
   return db.select({ n: count() }).from(shifts)
     .where(and(eq(shifts.companyId, companyId), gte(shifts.date, `${month}-01`), lte(shifts.date, `${month}-31`))).get()!.n

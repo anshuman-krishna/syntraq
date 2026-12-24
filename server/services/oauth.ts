@@ -13,7 +13,7 @@ import { log } from '../utils/log'
 import type { SessionUser } from '../utils/session'
 import { createCompany, findUserByEmail } from './accounts'
 
-export const PROVIDERS = ['google', 'microsoft'] as const
+const PROVIDERS = ['google', 'microsoft'] as const
 export type Provider = typeof PROVIDERS[number]
 export const providerParams = z.object({ provider: z.enum(PROVIDERS) })
 
