@@ -5,6 +5,7 @@ import { can, type Permission } from '../../shared/access'
 import type { ApiScope } from '../../shared/events'
 import { authenticateApiKey, type ApiCaller } from '../services/apiKeys'
 import { fail } from './fail'
+import { clientIp, enforceLimit } from './limit'
 import { getUser, type SessionUser } from './session'
 
 // who may call a route. 'public' is anyone, 'user' is anyone signed in, a permission
@@ -69,6 +70,10 @@ export function defineRoute<
       caller = { key: await authenticateApiKey(event, access.scope) }
     } else {
       const user = getUser(event)
+      // by the session that was found, not by the cookie: a made-up one would come with an
+      // allowance of its own
+      if (user) enforceLimit(event, 'person', user.id)
+      else enforceLimit(event, 'visitor', clientIp(event))
       if (access !== 'public') {
         if (!user) fail(401, 'sign in first')
         if (access !== 'user' && !can(user.role, access)) fail(403, 'your role can\'t do that')

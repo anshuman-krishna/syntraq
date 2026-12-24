@@ -5,7 +5,7 @@ import { companies, sessions, users } from '../../server/db/schema'
 import * as email from '../../server/services/email'
 import { fromBase32, totp } from '../../server/services/mfa'
 import { newId, sha256 } from '../../server/utils/crypto'
-import { resetLimits } from '../../server/utils/limit'
+import { LIMITS, resetLimits } from '../../server/utils/limit'
 import { Client, newCompany, newMember, PASSWORD, startServer } from '../server'
 
 let server: Awaited<ReturnType<typeof startServer>>
@@ -236,6 +236,26 @@ describe('request checks', () => {
     expect((await client.post('/api/auth/login', { email: 'x' })).status).toBe(400)
     expect((await client.post('/api/auth/login', { email: ['a'], password: {} })).status).toBe(400)
     expect((await client.post('/api/auth/login', { email: 'a@example.com', password: 'x'.repeat(300_000) })).status).toBe(413)
+  })
+
+  it('counts people one by one, so a busy colleague at the same address stops nobody else', async () => {
+    const { admin, companyId } = await newCompany(server.url, 'Acme')
+    const { client: colleague } = await newMember(server.url, companyId, 'manager')
+    for (let i = 0; i < LIMITS.person.max; i++) await me(admin)
+    expect((await admin.get('/api/auth/me')).status).toBe(429)
+    expect((await colleague.get('/api/auth/me')).status).toBe(200)
+  })
+
+  it('gives a made-up cookie no allowance of its own', async () => {
+    const { admin } = await newCompany(server.url, 'Acme')
+    resetLimits()
+    const madeUp = async () => (await new Client(server.url, { cookie: `syntraq=${newId()}` }).get('/api/auth/me')).status
+    for (let i = 0; i < LIMITS.visitor.max; i++) expect(await madeUp()).toBe(200)
+    expect(await madeUp()).toBe(429)
+    // whoever is signed in there carries on, until the address itself has sent too much
+    expect((await admin.get('/api/auth/me')).status).toBe(200)
+    for (let sent = LIMITS.visitor.max; sent < LIMITS.address.max; sent += 100) await Promise.all(Array.from({ length: 100 }, madeUp))
+    expect((await admin.get('/api/auth/me')).status).toBe(429)
   })
 
   it('ignores x-forwarded-for unless told about a proxy', async () => {

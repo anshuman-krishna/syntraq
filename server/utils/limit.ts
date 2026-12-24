@@ -14,7 +14,11 @@ export interface Limit {
 }
 
 export const LIMITS = {
-  request: { max: 300, seconds: 60 },
+  // a whole office shares one address, so people are counted one by one. what an address has
+  // is a ceiling, against floods
+  address: { max: 3000, seconds: 60 },
+  person: { max: 300, seconds: 60 },
+  visitor: { max: 300, seconds: 60 },
   signIn: { max: 20, seconds: 15 * 60 },
   account: { max: 10, seconds: 15 * 60 },
   register: { max: 10, seconds: 60 * 60 },
