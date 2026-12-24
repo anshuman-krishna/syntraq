@@ -145,6 +145,11 @@ describe('sign-offs', () => {
     expect((await answer(manager.client, id)).status).toBe(409)
     expect((await operator.client.get('/api/approvals')).body).toMatchObject({ approvals: expect.arrayContaining([expect.objectContaining({ id, status: 'approved', mine: true, subject: expect.stringContaining('Ana') })]) })
     expect((await operator.client.get('/api/notifications')).body).toMatchObject({ unread: 1 })
+
+    // what managers ask each other can be about a person, so crew get their own requests and nothing else
+    const seen = async (client: Client) => (await client.get<{ approvals: { id: string }[] }>('/api/approvals')).body.approvals.map(item => item.id)
+    expect(await seen(operator.client)).toEqual([id])
+    expect(await seen(other.client)).toEqual(expect.arrayContaining([id, own]))
   })
 })
 

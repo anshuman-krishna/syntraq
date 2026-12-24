@@ -26,7 +26,7 @@ async function resolve(id: string, status: 'approved' | 'rejected') {
   <div class="max-w-3xl">
     <PageHead title="sign-offs" sub="ask for one from a shift, or from booked shop work" />
     <LoadState :pending="!data" :error="error" @retry="refresh()">
-      <EmptyNote v-if="!items.length" title="nothing has needed a sign-off">
+      <EmptyNote v-if="!items.length" title="no sign-off asked for yet">
         when a shift runs long or a repair costs real money, whoever is planning it can ask a manager to agree first.
       </EmptyNote>
       <template v-else>

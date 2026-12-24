@@ -32,9 +32,11 @@ export function approvers(companyId: string) {
     .where(and(eq(users.companyId, companyId), inArray(users.role, ['admin', 'manager']), isNull(users.disabledAt))).orderBy(users.name).all()
 }
 
-export function listApprovals(actor: Actor) {
+// whoever answers sign-offs sees them all, everyone else what they asked for themselves
+export function listApprovals(actor: Actor & { role: string }) {
   const names = new Map(db.select({ id: users.id, name: users.name }).from(users).where(eq(users.companyId, actor.companyId)).all().map(u => [u.id, u.name]))
-  return db.select().from(approvals).where(eq(approvals.companyId, actor.companyId)).orderBy(desc(approvals.createdAt)).limit(100).all()
+  const own = can(actor.role, 'approvals:resolve') ? undefined : eq(approvals.requestedBy, actor.id)
+  return db.select().from(approvals).where(and(eq(approvals.companyId, actor.companyId), own)).orderBy(desc(approvals.createdAt)).limit(100).all()
     .map((row) => {
       const subject = subjectOf(actor.companyId, row.entityType, row.entityId)
       return {

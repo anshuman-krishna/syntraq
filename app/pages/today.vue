@@ -66,7 +66,7 @@ const dueText = (days: number) => days < 0 ? `ran out ${plural(-days, 'day')} ag
             <ul class="panel">
               <li v-for="shift in data!.mine" :key="shift.id" class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-3 py-2.5 last:border-0">
                 <span class="mr-auto">
-                  <span class="font-medium">{{ shift.date === data!.date ? 'today' : formatDay(shift.date) }}, {{ timeRange(shift) }}</span>
+                  <NuxtLink :to="`/roster?date=${shift.date}&shift=${shift.id}`" class="font-medium">{{ shift.date === data!.date ? 'today' : formatDay(shift.date) }}, {{ timeRange(shift) }}</NuxtLink>
                   <span class="block text-ink-2">{{ shift.vehicleName ?? 'no vehicle' }}<template v-if="shift.notes">. {{ shift.notes }}</template></span>
                 </span>
                 <ClockButton :shift="shift" mine @done="refresh()" />
