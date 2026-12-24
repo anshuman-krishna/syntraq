@@ -1,6 +1,11 @@
 // wraps a save: one at a time, with the server's own words when it fails
 export function useSave() {
-  const busy = ref(false)
+  // the first page can be seen before its scripts arrive. a button pressed in between would
+  // submit the form the browser's way, which only reloads the page
+  const busy = ref(import.meta.server || Boolean(useNuxtApp().isHydrating))
+  onMounted(() => {
+    busy.value = false
+  })
   const error = ref('')
   const field = ref('')
 
