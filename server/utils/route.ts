@@ -1,4 +1,4 @@
-import type { EventHandler, H3Event } from 'h3'
+import type { EventHandler, EventHandlerRequest, H3Event } from 'h3'
 import { defineEventHandler, getQuery, getRequestHeader, getRouterParams, readBody } from 'h3'
 import type { z, ZodType } from 'zod'
 import { can, type Permission } from '../../shared/access'
@@ -45,7 +45,7 @@ function checkBodySize(event: H3Event) {
   if (Number(length) > MAX_BODY) fail(413, 'that request is too large')
 }
 
-export type RouteHandler = EventHandler & { access: Access }
+export type RouteHandler<R = unknown> = EventHandler<EventHandlerRequest, Promise<Awaited<R>>> & { access: Access }
 
 export function defineRoute<
   A extends Access,
@@ -56,9 +56,9 @@ export function defineRoute<
 >(
   route: Route<A, B, Q, P>,
   handler: (context: { event: H3Event, body: Parsed<B>, query: Parsed<Q>, params: Parsed<P> } & Caller<A>) => R,
-): RouteHandler {
+): RouteHandler<R> {
   const { access } = route
-  const wrapped = defineEventHandler(async (event) => {
+  const wrapped = defineEventHandler(async (event): Promise<Awaited<R>> => {
     let caller: { user: SessionUser | null } | { key: ApiCaller }
     if (typeof access === 'object') {
       caller = { key: await authenticateApiKey(event, access.scope) }
@@ -80,7 +80,7 @@ export function defineRoute<
       const raw: unknown = await readBody(event).catch(() => fail(400, 'the request body isn\'t valid json'))
       body = parse(route.body, raw ?? {})
     }
-    return handler({ event, body, query, params, ...caller } as unknown as Parameters<typeof handler>[0])
+    return await handler({ event, body, query, params, ...caller } as unknown as Parameters<typeof handler>[0])
   })
   return Object.assign(wrapped, { access })
 }

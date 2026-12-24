@@ -9,7 +9,7 @@ import { log } from '../utils/log'
 import type { SessionUser } from '../utils/session'
 import { todayIn } from '../../shared/time'
 import { audit } from './audit'
-import { activeSubscription, companyPlan, usage } from './plans'
+import { activeSubscription, companyPlan, listPlans, usage } from './plans'
 
 let client: { key: string, stripe: Stripe } | undefined
 
@@ -30,12 +30,11 @@ export function billingOverview(user: SessionUser) {
   const subscription = activeSubscription(user.companyId)
   return {
     enabled: Boolean(env.stripeKey),
-    current: companyPlan(user.companyId),
+    current: companyPlan(user.companyId).id,
     renewsAt: subscription?.currentPeriodEnd ?? null,
     paid: Boolean(subscription?.stripeSubscriptionId),
     usage: usage(user.companyId, todayIn(user.timezone)),
-    plans: db.select().from(plans).orderBy(plans.price).all()
-      .map(plan => ({ ...plan, buyable: plan.price > 0 && Boolean(priceFor(plan)) })),
+    plans: listPlans(),
   }
 }
 

@@ -84,7 +84,7 @@ it('sends a paying company to the portal instead of a second checkout', async ()
 it('has no way to a paid plan when stripe isn\'t set up', async () => {
   delete process.env.STRIPE_SECRET_KEY
   expect((await company.admin.post('/api/billing/checkout', { planId: 'pln-003' })).status).toBe(503)
-  expect((await company.admin.get('/api/billing')).body).toMatchObject({ enabled: false, current: { name: 'free' } })
+  expect((await company.admin.get('/api/billing')).body).toMatchObject({ enabled: false, current: 'pln-001' })
   process.env.DEFAULT_PLAN = 'pro'
   expect(plan()).toBe('pro')
   delete process.env.DEFAULT_PLAN

@@ -6,6 +6,7 @@ import type { SessionUser } from '../utils/session'
 import type { Actor } from './actor'
 import { audit } from './audit'
 import { configuredProviders } from './oauth'
+import { listPlans } from './plans'
 
 export function getCompany(companyId: string) {
   return db.select({ name: companies.name, timezone: companies.timezone, minRestHours: companies.minRestHours, maxWeekHours: companies.maxWeekHours })
@@ -28,6 +29,8 @@ export function viewer(user: SessionUser | null) {
     user: user && {
       id: user.id, name: user.name, email: user.email, role: user.role, companyName: user.companyName, timezone: user.timezone, demo: user.demo,
     },
+    // the front page lists them; nobody who is signed in sees it
+    plans: user ? [] : listPlans(),
     has: { demo: env.demo, assistant: Boolean(env.anthropicKey), providers: configuredProviders() },
   }
 }

@@ -18,6 +18,13 @@ export function companyPlan(companyId: string) {
   return plan
 }
 
+export function listPlans() {
+  return db.select({
+    id: plans.id, name: plans.name, price: plans.price, maxUsers: plans.maxUsers, maxEmployees: plans.maxEmployees,
+    maxShiftsPerMonth: plans.maxShiftsPerMonth, maxWorkflows: plans.maxWorkflows,
+  }).from(plans).orderBy(plans.price).all()
+}
+
 export function shiftsInMonth(companyId: string, date: string): number {
   const month = date.slice(0, 7)
   return db.select({ n: count() }).from(shifts)
