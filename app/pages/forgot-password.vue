@@ -1,64 +1,31 @@
 <script setup lang="ts">
-definePageMeta({ layout: 'landing' })
-
+definePageMeta({ layout: 'plain' })
+useHead({ title: 'forgot password' })
 const email = ref('')
 const sent = ref(false)
-const loading = ref(false)
-const error = ref('')
+const { busy, error, save } = useSave()
 
 async function submit() {
-  error.value = ''
-  loading.value = true
-  try {
-    await $fetch('/api/auth/password-reset/request', {
-      method: 'POST',
-      body: { email: email.value },
-    })
-    sent.value = true
-  } catch (e: unknown) {
-    error.value = e instanceof Error ? e.message : 'request failed'
-  } finally {
-    loading.value = false
-  }
+  sent.value = Boolean(await save(() => $fetch('/api/auth/password-reset/request', { method: 'POST', body: { email: email.value } })))
 }
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center px-4">
-    <div class="glass-card w-full max-w-sm p-8 space-y-6">
-      <div class="text-center">
-        <h1 class="text-2xl font-bold text-white">reset password</h1>
-        <p class="text-sm text-white/40 mt-1">we'll email you a reset link</p>
-      </div>
-
-      <div v-if="sent" class="text-center space-y-3">
-        <p class="text-sm text-white/70">if an account exists for that email, a reset link is on the way.</p>
-        <NuxtLink to="/login" class="text-sm text-sky-pastel/70 hover:text-sky-pastel transition-colors duration-200">
-          back to sign in
-        </NuxtLink>
-      </div>
-
-      <form v-else class="space-y-4" @submit.prevent="submit">
-        <UiInput
-          v-model="email"
-          label="email"
-          type="email"
-          autocomplete="email"
-        />
-
-        <p v-if="error" class="text-xs text-red-400">{{ error }}</p>
-
-        <UiButton type="submit" variant="primary" class="w-full" :loading="loading">
-          send reset link
-        </UiButton>
-
-        <p class="text-center text-xs text-white/25">
-          remembered it?
-          <NuxtLink to="/login" class="text-sky-pastel/70 hover:text-sky-pastel transition-colors duration-200">
-            sign in
-          </NuxtLink>
-        </p>
-      </form>
-    </div>
+  <div v-if="sent">
+    <h1 class="text-xl">
+      check your mail
+    </h1>
+    <p class="mt-2 text-ink-2">
+      if {{ email }} has an account, a link to choose a new password is on its way. it works for an hour.
+    </p>
   </div>
+  <form v-else class="flex flex-col gap-3" @submit.prevent="submit">
+    <h1 class="text-xl">
+      forgot your password?
+    </h1>
+    <TextField v-model="email" label="email" type="email" autocomplete="email" required autofocus :error="error" />
+    <button class="btn btn-main" :disabled="busy">
+      send me a link
+    </button>
+  </form>
 </template>

@@ -1,84 +1,41 @@
 <script setup lang="ts">
-definePageMeta({ layout: 'landing' })
+definePageMeta({ layout: 'plain' })
+useHead({ title: 'set up a company' })
+const { reload } = useViewer()
+const form = reactive({ companyName: '', name: '', email: '', password: '' })
+const { busy, error, field, save } = useSave()
+const errorFor = (name: string) => field.value === name ? error.value : ''
 
-const auth = useAuthStore()
-const ui = useUiStore()
-const router = useRouter()
-
-const name = ref('')
-const email = ref('')
-const password = ref('')
-const companyName = ref('')
-const error = ref('')
-
-async function handleRegister() {
-  error.value = ''
-
-  if (!companyName.value.trim()) {
-    error.value = 'company name is required'
-    return
-  }
-
-  const result = await auth.register(email.value, password.value, name.value, companyName.value)
-  if (result.success) {
-    ui.addToast({ type: 'success', message: 'account created' })
-    router.push('/dashboard')
-  } else {
-    error.value = result.error ?? 'registration failed'
-  }
+async function submit() {
+  if (!await save(() => $fetch('/api/auth/register', { method: 'POST', body: { ...form, timezone: browserTimezone() } }))) return
+  await reload()
+  await navigateTo('/today')
 }
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center px-4">
-    <div class="glass-card w-full max-w-sm p-8 space-y-6">
-      <div class="text-center">
-        <h1 class="text-2xl font-bold text-white">syntraq</h1>
-        <p class="text-sm text-white/40 mt-1">create your account</p>
-      </div>
-
-      <form class="space-y-4" @submit.prevent="handleRegister">
-        <UiInput
-          v-model="companyName"
-          label="company name"
-          autocomplete="organization"
-        />
-        <UiInput
-          v-model="name"
-          label="your name"
-          autocomplete="name"
-        />
-        <UiInput
-          v-model="email"
-          label="email"
-          type="email"
-          autocomplete="email"
-        />
-        <UiInput
-          v-model="password"
-          label="password"
-          type="password"
-          autocomplete="new-password"
-        />
-
-        <p v-if="error" class="text-xs text-red-400">{{ error }}</p>
-
-        <UiButton
-          type="submit"
-          variant="primary"
-          class="w-full"
-          :loading="auth.loading"
-        >
-          create account
-        </UiButton>
-      </form>
-
-      <p class="text-center text-xs text-white/25">
-        already have an account?
-        <NuxtLink to="/login" class="text-sky-pastel/70 hover:text-sky-pastel transition-colors duration-200">
-          sign in
-        </NuxtLink>
-      </p>
-    </div>
-  </div>
+  <form class="flex flex-col gap-3" @submit.prevent="submit">
+    <h1 class="text-xl">
+      set up a company
+    </h1>
+    <p class="text-ink-2">
+      you'll be its admin. crew and vehicles come next.
+    </p>
+    <TextField v-model="form.companyName" label="company" autocomplete="organization" required maxlength="100" autofocus :error="errorFor('companyName')" />
+    <TextField v-model="form.name" label="your name" autocomplete="name" required maxlength="100" :error="errorFor('name')" />
+    <TextField v-model="form.email" label="email" type="email" autocomplete="email" required :error="errorFor('email')" />
+    <TextField v-model="form.password" label="password" type="password" autocomplete="new-password" required minlength="10" hint="at least 10 characters" :error="errorFor('password')" />
+    <p v-if="error && !field" class="text-bad" role="alert">
+      {{ error }}
+    </p>
+    <button class="btn btn-main" :disabled="busy">
+      create the company
+    </button>
+    <p class="text-ink-2">
+      already have a sign-in?
+      <NuxtLink to="/login">
+        use it
+      </NuxtLink>
+    </p>
+  </form>
 </template>

@@ -1,22 +1,22 @@
-const publicRoutes = ['/', '/login', '/register', '/features', '/pricing', '/about', '/blog', '/billing/success', '/billing/cancel']
+import type { Permission } from '#shared/access'
 
-// the marketing blog is public, including individual posts under /blog/<slug>.
-function isPublicRoute(path: string) {
-  return publicRoutes.includes(path) || path.startsWith('/blog/')
+declare module '#app' {
+  interface PageMeta {
+    // the permission a page is for. the api checks it again; this only spares people a page of errors.
+    needs?: Permission
+  }
 }
 
-export default defineNuxtRouteMiddleware(async (to) => {
-  const auth = useAuthStore()
+const SIGNED_OUT = ['/login', '/register', '/forgot-password', '/reset-password']
+const ANYONE = ['/', '/join']
 
-  if (!auth.initialized) {
-    await auth.fetchUser()
+export default defineNuxtRouteMiddleware((to) => {
+  const { user, may } = useViewer()
+  if (user.value) {
+    if (SIGNED_OUT.includes(to.path) || to.path === '/') return navigateTo('/today')
+    if (to.meta.needs && !may(to.meta.needs)) return navigateTo('/today')
+    return
   }
-
-  if (!auth.isAuthenticated && !isPublicRoute(to.path)) {
-    return navigateTo('/login')
-  }
-
-  if (auth.isAuthenticated && to.path === '/login') {
-    return navigateTo('/dashboard')
-  }
+  if (SIGNED_OUT.includes(to.path) || ANYONE.includes(to.path) || to.matched.length === 0) return
+  return navigateTo({ path: '/login', query: { next: to.fullPath } })
 })

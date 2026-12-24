@@ -1,0 +1,9 @@
+{
+  "name": "syntraq",
+  "short_name": "syntraq",
+  "start_url": "/today",
+  "display": "standalone",
+  "background_color": "#f3f5f4",
+  "theme_color": "#f3f5f4",
+  "icons": [{ "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

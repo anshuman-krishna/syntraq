@@ -1,119 +1,73 @@
 <script setup lang="ts">
-definePageMeta({ layout: 'landing' })
+definePageMeta({ layout: 'plain' })
+useHead({ title: 'sign in' })
+const { has, reload } = useViewer()
+const route = useRoute()
 
-const auth = useAuthStore()
-const ui = useUiStore()
-const router = useRouter()
+const form = reactive({ email: '', password: '' })
+const code = ref('')
+const step = ref<'password' | 'code'>(route.query.step === 'code' ? 'code' : 'password')
+const { busy, error, save } = useSave()
+if (typeof route.query.error === 'string') error.value = route.query.error
 
-const email = ref('')
-const password = ref('')
-const error = ref('')
+// only paths on this site, or a crafted link could send people elsewhere after signing in
+const next = computed(() => {
+  const path = route.query.next
+  return typeof path === 'string' && /^\/(?![/\\])/.test(path) ? path : '/today'
+})
 
-const demoAccounts = [
-  { label: 'admin', email: 'admin@syntraq.io', password: 'password123' },
-  { label: 'manager', email: 'manager@syntraq.io', password: 'password123' },
-  { label: 'operator', email: 'operator@syntraq.io', password: 'password123' },
-]
-
-function fillDemo(account: typeof demoAccounts[number]) {
-  email.value = account.email
-  password.value = account.password
+async function enter() {
+  await reload()
+  await navigateTo(next.value)
 }
-
-async function handleLogin() {
-  error.value = ''
-  const result = await auth.login(email.value, password.value)
-  if (result.success) {
-    ui.addToast({ type: 'success', message: 'welcome back' })
-    router.push('/dashboard')
-  } else {
-    error.value = result.error ?? 'login failed'
-  }
+async function signIn() {
+  const reply = await save(() => $fetch('/api/auth/login', { method: 'POST', body: form }))
+  if (reply?.code) step.value = 'code'
+  else if (reply) await enter()
+}
+async function sendCode() {
+  if (await save(() => $fetch('/api/auth/code', { method: 'POST', body: { code: code.value } }))) await enter()
 }
 </script>
 
 <template>
-  <div class="min-h-screen flex items-center justify-center px-4">
-    <div class="glass-card w-full max-w-sm p-8 space-y-6">
-      <div class="text-center">
-        <h1 class="text-2xl font-bold text-white">syntraq</h1>
-        <p class="text-sm text-white/40 mt-1">sign in to continue</p>
-      </div>
-
-      <form class="space-y-4" @submit.prevent="handleLogin">
-        <UiInput
-          v-model="email"
-          label="email"
-          type="email"
-          autocomplete="email"
-        />
-        <UiInput
-          v-model="password"
-          label="password"
-          type="password"
-          autocomplete="current-password"
-        />
-
-        <p v-if="error" class="text-xs text-red-400">{{ error }}</p>
-
-        <UiButton
-          type="submit"
-          variant="primary"
-          class="w-full"
-          :loading="auth.loading"
-        >
-          sign in
-        </UiButton>
-      </form>
-
-      <div class="flex items-center gap-3">
-        <div class="flex-1 h-px bg-white/[0.08]" />
-        <span class="text-[10px] uppercase tracking-widest text-white/30">or</span>
-        <div class="flex-1 h-px bg-white/[0.08]" />
-      </div>
-
-      <div class="space-y-2">
-        <a
-          href="/api/auth/oauth/google"
-          class="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-white/70 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] hover:border-white/[0.12] transition-all duration-200"
-        >
-          continue with google
-        </a>
-        <a
-          href="/api/auth/oauth/microsoft"
-          class="flex items-center justify-center gap-2 w-full px-3 py-2 rounded-lg text-sm text-white/70 hover:text-white bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] hover:border-white/[0.12] transition-all duration-200"
-        >
-          continue with microsoft
-        </a>
-      </div>
-
-      <p class="text-center text-xs text-white/25">
-        <NuxtLink to="/forgot-password" class="text-white/40 hover:text-white/70 transition-colors duration-200">
-          forgot password?
+  <div>
+    <form v-if="step === 'password'" class="flex flex-col gap-3" @submit.prevent="signIn">
+      <h1 class="text-xl">
+        sign in
+      </h1>
+      <TextField v-model="form.email" label="email" type="email" autocomplete="email" required autofocus />
+      <TextField v-model="form.password" label="password" type="password" autocomplete="current-password" required />
+      <p v-if="error" class="text-bad" role="alert">
+        {{ error }}
+      </p>
+      <button class="btn btn-main" :disabled="busy">
+        sign in
+      </button>
+      <template v-if="has.providers.length">
+        <a v-for="provider in has.providers" :key="provider" class="btn text-ink" :href="`/api/auth/oauth/${provider}`">sign in with {{ provider }}</a>
+      </template>
+      <p class="mt-2 text-ink-2">
+        <NuxtLink to="/forgot-password">
+          forgot your password?
+        </NuxtLink>
+        no company here yet?
+        <NuxtLink to="/register">
+          set one up
         </NuxtLink>
       </p>
-
-      <div class="space-y-2">
-        <p class="text-center text-xs text-white/30">demo accounts</p>
-        <div class="flex gap-2">
-          <button
-            v-for="account in demoAccounts"
-            :key="account.email"
-            type="button"
-            class="flex-1 px-2 py-1.5 rounded-lg text-[11px] text-white/40 hover:text-white/70 bg-white/[0.04] hover:bg-white/[0.08] border border-white/[0.06] hover:border-white/[0.12] transition-all duration-200"
-            @click="fillDemo(account)"
-          >
-            {{ account.label }}
-          </button>
-        </div>
-      </div>
-
-      <p class="text-center text-xs text-white/25">
-        don't have an account?
-        <NuxtLink to="/register" class="text-sky-pastel/70 hover:text-sky-pastel transition-colors duration-200">
-          register
-        </NuxtLink>
-      </p>
-    </div>
+    </form>
+    <form v-else class="flex flex-col gap-3" @submit.prevent="sendCode">
+      <h1 class="text-xl">
+        one more step
+      </h1>
+      <TextField v-model="code" label="code from your authenticator app" autocomplete="one-time-code" hint="or one of your recovery codes" required autofocus :error="error" />
+      <button class="btn btn-main" :disabled="busy">
+        continue
+      </button>
+      <button type="button" class="btn-text self-start" @click="step = 'password'; error = ''">
+        start again
+      </button>
+    </form>
   </div>
 </template>
