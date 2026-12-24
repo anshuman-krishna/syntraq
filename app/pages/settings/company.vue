@@ -29,13 +29,13 @@ async function submit() {
           <TextField v-model.number="form.minRestHours" label="hours off between shifts" type="number" min="0" max="24" required />
           <TextField v-model.number="form.maxWeekHours" label="hours in a week, at most" type="number" min="1" max="168" required />
         </div>
+        <p v-if="saveError" class="mt-4 text-bad" role="alert">
+          {{ saveError }}
+        </p>
+        <button class="btn btn-main mt-4" :disabled="busy">
+          save
+        </button>
       </SettingsBlock>
-      <p v-if="saveError" class="mb-3 text-bad" role="alert">
-        {{ saveError }}
-      </p>
-      <button class="btn btn-main" :disabled="busy">
-        save
-      </button>
     </form>
   </LoadState>
 </template>

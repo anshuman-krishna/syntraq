@@ -57,14 +57,14 @@ function csv() {
           <span class="text-ink-2">cancelled shifts aren't counted, and worked means the shift was marked finished.</span>
         </p>
         <div class="panel overflow-x-auto" role="region" aria-label="hours per person" tabindex="0">
-          <table class="grid-table min-w-[640px]">
+          <table class="grid-table md:min-w-[640px]">
             <thead>
               <tr>
                 <th scope="col">
                   who
                 </th>
-                <th scope="col" class="w-1/3">
-                  <span class="sr-only">share</span>
+                <th scope="col" class="hidden w-1/3 md:table-cell">
+                  worked, out of rostered
                 </th>
                 <th scope="col" class="text-right!">
                   rostered
@@ -72,7 +72,7 @@ function csv() {
                 <th scope="col" class="text-right!">
                   worked
                 </th>
-                <th scope="col" class="text-right!">
+                <th scope="col" class="hidden text-right! md:table-cell">
                   shifts
                 </th>
                 <th scope="col" class="text-right!">
@@ -85,10 +85,10 @@ function csv() {
             </thead>
             <tbody>
               <tr v-for="row in data!.perCrew" :key="row.id">
-                <td class="whitespace-nowrap">
-                  {{ row.name }} <span class="note">{{ row.role }}</span>
+                <td class="md:whitespace-nowrap">
+                  {{ row.name }} <span class="note hidden md:inline">{{ row.role }}</span>
                 </td>
-                <td class="align-middle!">
+                <td class="hidden align-middle! md:table-cell">
                   <span class="relative block h-2.5 bg-sunken" aria-hidden="true">
                     <span class="absolute inset-y-0 left-0 bg-line-strong" :style="{ width: `${row.rostered / most * 100}%` }" />
                     <span class="absolute inset-y-0 left-0 bg-accent" :style="{ width: `${row.worked / most * 100}%` }" />
@@ -100,7 +100,7 @@ function csv() {
                 <td class="num">
                   {{ h(row.worked) }}
                 </td>
-                <td class="num">
+                <td class="num hidden md:table-cell">
                   {{ row.shifts }}
                 </td>
                 <td class="num">

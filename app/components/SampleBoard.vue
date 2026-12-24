@@ -73,7 +73,14 @@ function commit() {
       @commit="commit"
     />
     <p class="mt-2 min-h-10" role="status" :class="refused || message?.level === 'block' ? 'text-bad' : message ? 'text-warn' : 'text-ink-2'">
-      {{ refused || message?.message || 'no problems. pull Tom\'s shift earlier, or drop Ray\'s morning on Priya\'s row' }}
+      <template v-if="refused || message">
+        {{ refused || message!.message }}
+      </template>
+      <template v-else>
+        no problems.
+        <span class="pointer-coarse:hidden">pull Tom's shift earlier, or drop Ray's morning on Priya's row</span>
+        <span class="hidden pointer-coarse:inline">hold Ray's morning shift, then drag it onto Priya's row</span>
+      </template>
     </p>
   </div>
 </template>

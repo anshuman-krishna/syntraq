@@ -45,7 +45,7 @@ async function go(path: '/api/billing/checkout' | '/api/billing/portal', planId?
     <SettingsBlock title="plan">
       <ul class="panel">
         <li v-for="plan in data!.plans" :key="plan.id" class="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
-          <span class="mr-auto"><span class="font-medium">{{ plan.name }}</span>, {{ plan.price ? `$${plan.price} a month` : 'free' }}
+          <span class="mr-auto"><span class="font-medium">{{ plan.name }}</span>{{ plan.price ? `, $${plan.price} a month` : '' }}
             <span class="note block">{{ plan.maxEmployees.toLocaleString() }} crew, {{ plan.maxUsers.toLocaleString() }} sign-ins, {{ plan.maxShiftsPerMonth.toLocaleString() }} shifts a month</span></span>
           <span v-if="plan.id === data!.current" class="tag tag-on">yours</span>
           <button v-else-if="buyable && plan.price && !data!.paid" class="btn" :disabled="busy" @click="go('/api/billing/checkout', plan.id)">

@@ -128,6 +128,10 @@
   .shift[data-changed] { box-shadow: 0 0 0 2px var(--accent); }
 }
 
+@media (width < 640px) {
+  .grid-table th, .grid-table td { padding-inline: 8px; }
+}
+
 @media (pointer: coarse) {
   .btn, .input { min-height: 40px; }
   /* anything smaller and ios zooms the page when a field is focused */

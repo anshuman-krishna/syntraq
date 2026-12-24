@@ -105,7 +105,7 @@ useOpenFromLink(data, (id) => {
             lists
           </h2>
           <ul class="panel">
-            <li v-for="list in lists" :key="list.id" class="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
+            <li v-for="list in lists" :key="list.id" class="flex items-center gap-3 border-b border-line px-3 py-2.5 last:border-0">
               <span class="mr-auto min-w-0"><span class="font-medium">{{ list.name }}</span> <span v-if="list.status !== 'active'" class="tag">{{ list.status }}</span>
                 <span class="note block">{{ [plural(list.steps.length, 'step'), list.description].filter(Boolean).join(', ') }}</span></span>
               <button v-if="editable" class="btn" @click="edit(list)">

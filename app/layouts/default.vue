@@ -117,7 +117,12 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       >
         {{ tab.label }}
       </NuxtLink>
-      <button class="h-13 border-t-[3px] border-transparent text-[13px]" :aria-expanded="moreOpen" @click="moreOpen = !moreOpen">
+      <button
+        class="h-13 border-t-[3px] text-[13px]"
+        :class="tabs.some(tab => active(tab.to)) ? 'border-transparent' : 'border-accent font-semibold'"
+        :aria-expanded="moreOpen"
+        @click="moreOpen = !moreOpen"
+      >
         more
       </button>
       <div v-if="moreOpen" class="absolute inset-x-0 bottom-full border-t border-line-strong bg-panel py-2">

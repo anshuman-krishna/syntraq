@@ -235,7 +235,7 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
           ›
         </button>
       </div>
-      <div class="flex w-full flex-wrap gap-2 md:ml-auto md:w-auto" data-no-print>
+      <div class="flex flex-wrap gap-2 md:ml-auto md:w-auto" :class="editable && 'w-full'" data-no-print>
         <template v-if="editable">
           <button class="btn" :disabled="!roster.undoable.length" title="ctrl z" @click="undo">
             undo
@@ -323,7 +323,8 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
               looking at the past. nothing can be changed here
             </template>
             <template v-else-if="editable">
-              drag a shift, or focus one and hold alt with the arrow keys.{{ view === 'day' ? ' alt and shift changes when it ends.' : '' }} n adds one, ctrl z takes the last change back
+              <span class="hidden pointer-coarse:inline">hold a shift to pick it up.</span>
+              <span class="pointer-coarse:hidden">drag a shift, or focus one and hold alt with the arrow keys.</span>{{ view === 'day' ? ' alt and shift changes when it ends.' : '' }} n adds one, ctrl z takes the last change back
             </template>
           </p>
         </div>

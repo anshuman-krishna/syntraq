@@ -47,10 +47,12 @@ async function sendCode() {
       <template v-if="has.providers.length">
         <a v-for="provider in has.providers" :key="provider" class="btn text-ink" :href="`/api/auth/oauth/${provider}`">sign in with {{ provider }}</a>
       </template>
-      <p class="mt-2 text-ink-2">
+      <p class="mt-2">
         <NuxtLink to="/forgot-password">
           forgot your password?
         </NuxtLink>
+      </p>
+      <p class="-mt-2 text-ink-2">
         no company here yet?
         <NuxtLink to="/register">
           set one up

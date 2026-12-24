@@ -19,7 +19,7 @@ const tabs = computed(() => [
 <template>
   <div class="max-w-4xl">
     <PageHead title="settings" />
-    <nav class="mb-6 flex gap-x-5 overflow-x-auto border-b border-line" aria-label="settings">
+    <nav class="mb-6 flex flex-wrap gap-x-5 gap-y-1 border-b border-line" aria-label="settings">
       <NuxtLink
         v-for="tab in tabs"
         :key="tab.to"

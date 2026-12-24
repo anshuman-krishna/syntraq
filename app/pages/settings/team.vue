@@ -54,7 +54,7 @@ async function cancelInvite(id: string) {
         <ul class="panel">
           <li v-for="member in data!.members" :key="member.id" class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line px-3 py-2 last:border-0">
             <span class="mr-auto min-w-0" :class="member.disabledAt && 'text-ink-3'"><span class="font-medium">{{ member.name }}</span> <span v-if="member.disabledAt" class="tag">switched off</span><span class="block break-all text-ink-2">{{ member.email }}</span></span>
-            <template v-if="member.id !== user?.id">
+            <span v-if="member.id !== user?.id" class="flex w-full gap-2 md:w-auto">
               <select class="input w-auto" :aria-label="`role of ${member.name}`" :value="member.role" @change="change(member.id, { role: ($event.target as HTMLSelectElement).value as UserRole })">
                 <option v-for="role in ROLES" :key="role.value" :value="role.value">
                   {{ role.label }}
@@ -63,7 +63,7 @@ async function cancelInvite(id: string) {
               <button class="btn" @click="change(member.id, { disabled: !member.disabledAt })">
                 {{ member.disabledAt ? 'let back in' : 'switch off' }}
               </button>
-            </template>
+            </span>
             <span v-else class="text-ink-2">{{ member.role }}, you</span>
           </li>
           <li v-for="open in data!.invites" :key="open.id" class="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0">
