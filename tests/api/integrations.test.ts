@@ -2,12 +2,13 @@ import { createHmac } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { hash } from '@node-rs/argon2'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { eq } from 'drizzle-orm'
 import { db } from '../../server/db/client'
 import { apiKeys, apiUsageLogs, webhooks } from '../../server/db/schema'
-import { testWebhook } from '../../server/services/webhooks'
+import { deliver, testWebhook } from '../../server/services/webhooks'
 import { resetLimits } from '../../server/utils/limit'
+import * as outbound from '../../server/utils/outbound'
 import { crewInput, idOf, newCompany, newMember, PASSWORD, startServer, vehicleInput, Client } from '../server'
 
 let server: Awaited<ReturnType<typeof startServer>>
@@ -139,6 +140,46 @@ describe('webhooks', () => {
     expect((await admin.get(`/api/webhooks/${id}/deliveries`)).body).toHaveLength(2)
     expect(db.select().from(webhooks).where(eq(webhooks.id, id)).get()!.failureCount).toBe(0)
     expect((await admin.delete(`/api/webhooks/${id}`)).status).toBe(200)
+  })
+
+  it('tries twice more with the same body, and gives up on an address after ten deliveries', async () => {
+    const { body: { id } } = await create()
+    const post = vi.spyOn(outbound, 'postJson').mockResolvedValue(500)
+    vi.useFakeTimers({ toFake: ['setTimeout'] })
+    try {
+      const failOnce = async () => {
+        deliver(companyId, 'employee.created', { name: 'Ana' })
+        await vi.advanceTimersByTimeAsync(29_000)
+        const first = post.mock.calls.length
+        await vi.advanceTimersByTimeAsync(1_000)
+        const second = post.mock.calls.length
+        await vi.advanceTimersByTimeAsync(5 * 60_000)
+        return [first, second, post.mock.calls.length]
+      }
+      expect(await failOnce()).toEqual([1, 2, 3])
+      expect(new Set(post.mock.calls.map(([, body]) => body)).size).toBe(1)
+      const row = () => db.select().from(webhooks).where(eq(webhooks.id, id)).get()!
+      for (let failed = 1; failed < 10; failed++) {
+        expect(row()).toMatchObject({ failureCount: failed, active: true })
+        await failOnce()
+      }
+      expect(row()).toMatchObject({ failureCount: 10, active: false })
+      post.mockClear()
+      expect(await failOnce()).toEqual([0, 0, 0])
+    } finally {
+      vi.useRealTimers()
+      post.mockRestore()
+    }
+    expect((await admin.get('/api/notifications')).text).toContain('webhook switched off')
+  })
+
+  it('says why when AUTH_SECRET isn\'t the one its secret was stored with', async () => {
+    const { body: { id } } = await create()
+    vi.stubEnv('AUTH_SECRET', 'another secret that is long enough to count')
+    const result = await testWebhook(companyId, id)
+    vi.unstubAllEnvs()
+    expect(result).toMatchObject({ ok: false, status: 0, error: 'its secret was stored with another AUTH_SECRET and can\'t be read' })
+    expect(received).toEqual([])
   })
 
   it('doesn\'t follow redirects', async () => {

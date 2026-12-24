@@ -38,11 +38,21 @@ export function seal(plain: string): string {
   return SEALED + Buffer.concat([iv, cipher.getAuthTag(), body]).toString('base64url')
 }
 
+export class UnreadableSecret extends Error {
+  constructor() {
+    super('its secret was stored with another AUTH_SECRET and can\'t be read')
+  }
+}
+
 export function unseal(stored: string): string {
   // a row from v1 that hasn't been through a production start yet
   if (!stored.startsWith(SEALED)) return stored
   const raw = Buffer.from(stored.slice(SEALED.length), 'base64url')
   const decipher = createDecipheriv('aes-256-gcm', createHash('sha256').update(appSecret()).digest(), raw.subarray(0, 12))
   decipher.setAuthTag(raw.subarray(12, 28))
-  return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')
+  try {
+    return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString('utf8')
+  } catch {
+    throw new UnreadableSecret()
+  }
 }

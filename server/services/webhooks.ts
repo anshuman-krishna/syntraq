@@ -2,7 +2,7 @@ import { createHmac } from 'node:crypto'
 import { and, count, desc, eq, inArray } from 'drizzle-orm'
 import { db } from '../db/client'
 import { users, webhookLogs, webhooks } from '../db/schema'
-import { newId, newToken, seal, unseal } from '../utils/crypto'
+import { newId, newToken, seal, UnreadableSecret, unseal } from '../utils/crypto'
 import { fail } from '../utils/fail'
 import { log } from '../utils/log'
 import { BlockedAddress, checkOutboundUrl, postJson } from '../utils/outbound'
@@ -90,22 +90,32 @@ export function sign(secret: string, timestamp: number, body: string): string {
 // connection errors describe whatever answered, which could be used to look around a
 // network. callers only learn which kind of failure it was.
 function reasonFor(error: unknown): string {
-  if (error instanceof BlockedAddress) return error.message
+  if (error instanceof BlockedAddress || error instanceof UnreadableSecret) return error.message
   const { name, code } = error as { name?: string, code?: string }
   if (name === 'TimeoutError' || name === 'AbortError') return 'no answer within 5 seconds'
   if (code === 'ENOTFOUND' || code === 'EAI_AGAIN') return 'the host name didn\'t resolve'
   return 'couldn\'t connect'
 }
 
-async function send(row: Row, deliveryId: string, eventType: string, data: EventData) {
-  const body = JSON.stringify({ id: deliveryId, event: eventType, createdAt: new Date().toISOString(), data })
+interface Delivery {
+  id: string
+  event: string
+  createdAt: string
+  data: EventData
+}
+
+// made once and sent as it is on every try, so a receiver can tell a repeat
+const newDelivery = (event: string, data: EventData): Delivery => ({ id: newId(), event, createdAt: new Date().toISOString(), data })
+
+async function send(row: Row, delivery: Delivery) {
+  const body = JSON.stringify(delivery)
   const started = Date.now()
   let status = 0
   let error: string | null = null
   try {
     status = await postJson(row.url, body, {
-      'x-syntraq-event': eventType,
-      'x-syntraq-delivery': deliveryId,
+      'x-syntraq-event': delivery.event,
+      'x-syntraq-delivery': delivery.id,
       'x-syntraq-signature': sign(unseal(row.secret), Math.floor(started / 1000), body),
     })
   } catch (cause) {
@@ -115,27 +125,27 @@ async function send(row: Row, deliveryId: string, eventType: string, data: Event
   const { status: code, responseTime } = result
   // the webhook may have been removed while the request was out
   if (db.select({ id: webhooks.id }).from(webhooks).where(eq(webhooks.id, row.id)).get()) {
-    db.insert(webhookLogs).values({ id: newId(), webhookId: row.id, companyId: row.companyId, eventType, status: code, responseTime, error }).run()
+    db.insert(webhookLogs).values({ id: newId(), webhookId: row.id, companyId: row.companyId, eventType: delivery.event, status: code, responseTime, error }).run()
   }
   return result
 }
 
 // a failed test shouldn't count towards switching a working endpoint off
 export function testWebhook(companyId: string, id: string) {
-  return send(find(companyId, id), newId(), 'test', { message: 'a test from syntraq' })
+  return send(find(companyId, id), newDelivery('test', { message: 'a test from syntraq' }))
 }
 
-async function attempt(webhookId: string, deliveryId: string, eventType: EventType, data: EventData, tries: number) {
+async function attempt(webhookId: string, delivery: Delivery, tries: number) {
   const row = db.select().from(webhooks).where(eq(webhooks.id, webhookId)).get()
   if (!row?.active) return
-  const { ok } = await send(row, deliveryId, eventType, data)
+  const { ok } = await send(row, delivery)
   if (ok) {
     db.update(webhooks).set({ failureCount: 0, lastTriggeredAt: new Date() }).where(eq(webhooks.id, webhookId)).run()
     return
   }
   const delay = RETRY_DELAYS[tries]
   if (delay !== undefined) {
-    setTimeout(() => void attempt(webhookId, deliveryId, eventType, data, tries + 1).catch(logFailure), delay).unref()
+    setTimeout(() => void attempt(webhookId, delivery, tries + 1).catch(logFailure), delay).unref()
     return
   }
   const failureCount = row.failureCount + 1
@@ -155,6 +165,6 @@ export function deliver(companyId: string, eventType: EventType, data: EventData
   const rows = db.select().from(webhooks).where(and(eq(webhooks.companyId, companyId), eq(webhooks.active, true))).all()
   for (const row of rows) {
     if (!(JSON.parse(row.eventTypes) as string[]).includes(eventType)) continue
-    void attempt(row.id, newId(), eventType, data, 0).catch(logFailure)
+    void attempt(row.id, newDelivery(eventType, data), 0).catch(logFailure)
   }
 }
