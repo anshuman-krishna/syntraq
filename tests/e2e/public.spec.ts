@@ -125,7 +125,7 @@ test.describe('in alberta', () => {
     await prompt.getByRole('link', { name: 'set the time zone' }).click()
     await page.getByLabel('time zone').selectOption('America/Edmonton')
     await page.getByRole('button', { name: 'save' }).click()
-    await expect(page.getByText('saved')).toBeVisible()
+    await expect(page.getByText('saved', { exact: true })).toBeVisible()
     await page.getByRole('link', { name: 'today', exact: true }).click()
     await expect(page.getByRole('heading', { name: 'three things and you can roster' })).toBeVisible()
     await expect(prompt).toHaveCount(0)

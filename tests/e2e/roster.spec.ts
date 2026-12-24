@@ -96,7 +96,7 @@ test('a save that crosses someone else\'s is refused, and shows theirs', async (
   const path = `/api/shifts/${await shift.getAttribute('data-shift')}`
   // this board hears nothing until it saves
   await page.route('**/api/live', route => route.abort('connectionfailed'))
-  await page.reload()
+  await visit(page, '/roster')
   await page.getByRole('button', { name: 'later' }).click()
   await shift.click()
   const form = page.getByRole('region', { name: 'shift', exact: true })
