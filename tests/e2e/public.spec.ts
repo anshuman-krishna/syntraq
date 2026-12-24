@@ -44,8 +44,9 @@ test('a browser that won\'t keep the cookie is told, not sent in a circle', asyn
   await page.route(/\/api\/(auth\/login|demo)$/, async (route) => {
     const response = await route.fetch({ headers: { ...route.request().headers(), origin: baseURL! } })
     const { 'set-cookie': _, ...headers } = response.headers()
-    await route.fulfill({ response, headers })
+    // fetching it here put the cookie in the jar already
     await page.context().clearCookies()
+    await route.fulfill({ response, headers })
   })
   await visit(page, '/login')
   await page.getByLabel('email').fill('dana@harrowcreek.example')

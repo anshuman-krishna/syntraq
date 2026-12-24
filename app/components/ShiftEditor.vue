@@ -2,6 +2,8 @@
 import { SHIFT_STATUSES, type Shift } from '#shared/roster'
 import { formatHours, shiftHours, weekStart } from '#shared/time'
 
+const FIELDS = ['employeeId', 'vehicleId', 'date', 'startTime', 'endTime', 'status', 'notes'] as const
+
 const { shift, defaults, editable } = defineProps<{ shift: Shift | null, defaults: Partial<Shift>, editable: boolean }>()
 const emit = defineEmits<{ close: [], date: [date: string] }>()
 const roster = useRoster()
@@ -28,8 +30,25 @@ const conflicts = computed(() => form.employeeId && hours.value && inLoadedWeek.
   ? roster.check({ ...form, id: shift?.id ?? 'new', version: 0 })
   : [])
 
-const changed = computed(() => Object.fromEntries(Object.entries(form)
-  .filter(([key, value]) => !shift || value !== shift[key as keyof ShiftFields])) as Partial<ShiftFields>)
+// the shift can change on the board while it is open here. fields nobody touched follow it, what was
+// typed stays, and it says what happened before a save can replace it
+const seen = shallowRef(shift)
+const onBoard = computed(() => roster.shifts.find(other => other.id === shift?.id))
+const news = ref('')
+watch(onBoard, (latest) => {
+  const before = seen.value
+  if (!before || latest?.version === before.version) return
+  if (!latest) return news.value = 'it was deleted or moved to another week'
+  const typed = FIELDS.filter(key => form[key] !== before[key])
+  Object.assign(form, Object.fromEntries(FIELDS.filter(key => !typed.includes(key)).map(key => [key, latest[key]])))
+  const both = typed.some(key => latest[key] !== before[key] && latest[key] !== form[key])
+  news.value = describeChange({ action: 'updated', before, after: latest }, roster)
+    + (both ? '. what you typed is still here, and saving puts it in place of that' : '')
+  seen.value = latest
+})
+
+const changed = computed(() => Object.fromEntries(FIELDS
+  .filter(key => !seen.value || form[key] !== seen.value[key]).map(key => [key, form[key]])) as Partial<ShiftFields>)
 
 async function submit() {
   if (shift && Object.keys(changed.value).length === 0) return emit('close')
@@ -71,7 +90,7 @@ onMounted(() => root.value?.querySelector<HTMLElement>('select, input')?.focus({
     </div>
 
     <form class="px-3 py-3" @submit.prevent="submit">
-      <fieldset class="flex flex-col gap-3" :disabled="!editable">
+      <fieldset class="flex flex-col gap-3" :disabled="!editable || (shift !== null && !onBoard)">
         <FormField v-slot="{ id }" label="who">
           <select :id="id" v-model="form.employeeId" class="input" required>
             <option value="" disabled>
@@ -108,10 +127,13 @@ onMounted(() => root.value?.querySelector<HTMLElement>('select, input')?.focus({
           {{ conflict.message }}
         </li>
       </ul>
+      <p v-if="news" class="mt-3 border-l-4 border-warn bg-warn-soft px-2 py-1" role="status">
+        since you opened this: {{ news }}
+      </p>
       <p v-if="error" class="mt-3 text-bad" role="alert">
         {{ error }}
       </p>
-      <div v-if="editable" class="mt-3 flex gap-2">
+      <div v-if="editable && (!shift || onBoard)" class="mt-3 flex gap-2">
         <button class="btn btn-main flex-1" :disabled="busy">
           {{ shift ? 'save' : 'add shift' }}
         </button>
@@ -122,7 +144,7 @@ onMounted(() => root.value?.querySelector<HTMLElement>('select, input')?.focus({
     </form>
 
     <template v-if="shift">
-      <ClockButton :shift="shift" class="border-t border-line px-3 py-3" @done="emit('close')" />
+      <ClockButton v-if="onBoard" :shift="onBoard" class="border-t border-line px-3 py-3" @done="emit('close')" />
       <div class="flex flex-wrap gap-2 border-t border-line px-3 py-2">
         <button class="btn" :aria-pressed="tab === 'talk'" @click="tab = tab === 'talk' ? null : 'talk'">
           comments

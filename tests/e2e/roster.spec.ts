@@ -1,4 +1,5 @@
 import type { Page } from '@playwright/test'
+import { addDays, weekStart } from '../../shared/time'
 import { drag, expect, openDemo, test, visit } from './fixtures'
 
 test.beforeEach(async ({ page }) => {
@@ -64,6 +65,63 @@ test('the form says what a shift would break before it is saved', async ({ page 
   await form.getByRole('button', { name: 'add shift' }).click()
   await expect(page.getByText('Jo Haverkamp is on')).toBeVisible()
   await expect(cell(page, 'Jo Haverkamp', 0).locator('[data-shift]')).toHaveCount(1)
+})
+
+test('an open form tells what someone else did to the shift, and keeps what was typed', async ({ page, baseURL }) => {
+  const shift = cell(page, 'Jo Haverkamp', 1).locator('[data-shift]')
+  const path = `/api/shifts/${await shift.getAttribute('data-shift')}`
+  // the same account on another computer
+  const elsewhere = { headers: { origin: baseURL! } }
+  await shift.click()
+  const form = page.getByRole('region', { name: 'shift', exact: true })
+  await form.getByLabel('from').fill('09:00')
+
+  expect((await page.request.patch(path, { ...elsewhere, data: { version: 1, startTime: '07:00', vehicleId: null } })).status()).toBe(200)
+  await expect(form.getByRole('status')).toContainText('changed Jo Haverkamp\'s time from 08:00-16:30 to 07:00-16:30')
+  await expect(form.getByRole('status')).toContainText('saving puts it in place of that')
+  await expect(form.getByLabel('from')).toHaveValue('09:00')
+  await expect(form.getByLabel('vehicle')).toHaveValue('none')
+  await form.getByRole('button', { name: 'save' }).click()
+  await expect(shift).toContainText('09:00-16:30')
+  await expect(shift).not.toContainText('Truck 3')
+
+  await shift.click()
+  expect((await page.request.delete(path, elsewhere)).status()).toBe(200)
+  await expect(form.getByRole('status')).toContainText('it was deleted or moved to another week')
+  await expect(form.getByRole('button', { name: 'save' })).toHaveCount(0)
+})
+
+test('a save that crosses someone else\'s is refused, and shows theirs', async ({ page, baseURL }) => {
+  const shift = cell(page, 'Jo Haverkamp', 1).locator('[data-shift]')
+  const path = `/api/shifts/${await shift.getAttribute('data-shift')}`
+  // this board hears nothing until it saves
+  await page.route('**/api/live', route => route.abort('connectionfailed'))
+  await page.reload()
+  await page.getByRole('button', { name: 'later' }).click()
+  await shift.click()
+  const form = page.getByRole('region', { name: 'shift', exact: true })
+  await form.getByLabel('from').fill('09:00')
+  expect((await page.request.patch(path, { headers: { origin: baseURL! }, data: { version: 1, startTime: '07:00' } })).status()).toBe(200)
+  await form.getByRole('button', { name: 'save' }).click()
+  await expect(form.getByRole('alert')).toContainText('someone changed this shift while you had it open')
+  await expect(form.getByRole('status')).toContainText('to 07:00-16:30')
+  await expect(shift).toContainText('07:00-16:30')
+  await form.getByRole('button', { name: 'save' }).click()
+  await expect(shift).toContainText('09:00-16:30')
+})
+
+test('a night that began last week opens in the week it belongs to', async ({ page, baseURL }) => {
+  const { date } = await (await page.request.get('/api/today')).json() as { date: string }
+  const crew = await (await page.request.get('/api/crew')).json() as { id: string, name: string }[]
+  const night = { employeeId: crew.find(person => person.name === 'Ellie Byrne')!.id, date: addDays(weekStart(date), 6), startTime: '22:00', endTime: '05:00' }
+  expect((await page.request.post('/api/shifts', { headers: { origin: baseURL! }, data: night })).status()).toBe(200)
+  await page.locator('[data-board] thead button').first().click()
+  await page.locator('[data-board] [data-shift]', { hasText: '22:00-05:00' }).click()
+  await expect(page.getByRole('region', { name: 'shift', exact: true }).getByLabel('date')).toHaveValue(night.date)
+  await page.getByRole('button', { name: 'week', exact: true }).click()
+  await expect(page.getByText('this week', { exact: true })).toBeVisible()
+  // a week that was really loaded, not the one day that hangs over into the next
+  await expect(cell(page, 'Aisha Farouk', 0).locator('[data-shift]')).toHaveCount(1)
 })
 
 test('history steps back through the week', async ({ page }) => {

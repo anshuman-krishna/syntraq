@@ -26,7 +26,9 @@ const lastDay = computed(() => addDays(week.value, 6))
 
 async function go(to: string) {
   date.value = to
-  if (weekStart(to) !== roster.week || !roster.loaded) await roster.load(to)
+  if (weekStart(to) === roster.week && roster.loaded) return
+  editing.value = null
+  await roster.load(to)
 }
 onMounted(async () => {
   tick()
@@ -35,13 +37,13 @@ onMounted(async () => {
   // the board kept from last time shows at once, but nobody told it what changed since
   await roster.load(date.value)
   const wanted = roster.shifts.find(shift => shift.id === route.query.shift)
-  if (wanted) openShift(wanted)
+  if (wanted) await openShift(wanted)
 })
 watch(() => route.query, async (query) => {
   if (typeof query.date !== 'string') return
   await go(query.date)
   const wanted = roster.shifts.find(shift => shift.id === query.shift)
-  if (wanted) openShift(wanted)
+  if (wanted) await openShift(wanted)
 })
 const shiftBy = (direction: number) => go(addDays(date.value, direction * (view.value === 'week' ? 7 : 1)))
 
@@ -158,9 +160,10 @@ async function redo() {
   }
 }
 
-function openShift(shift: Shift) {
+async function openShift(shift: Shift) {
   if (history.value) return
-  date.value = shift.date
+  // a night on monday's board can have begun in the week before
+  await go(shift.date)
   editing.value = { shift, defaults: {} }
 }
 function addShift(defaults: Partial<Shift> = {}) {
