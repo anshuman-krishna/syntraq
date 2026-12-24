@@ -26,7 +26,7 @@ export function connectLive(onRefused: () => void) {
   const again = (wait: number) => {
     clearTimeout(timer)
     timer = setTimeout(() => {
-      missed = true
+      missed = outOfDate.live = true
       connectLive(onRefused)
     }, wait)
   }

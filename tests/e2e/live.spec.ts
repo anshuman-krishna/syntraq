@@ -38,6 +38,17 @@ for (const [how, answer, wait] of BROKEN) {
   })
 }
 
+// a proxy that saves up the whole answer before passing it on looks like this
+test('a live connection that never gets an answer is mentioned', async ({ page }) => {
+  await page.clock.install()
+  await openDemo(page)
+  await page.route('**/api/live', () => new Promise(() => {}))
+  await visit(page, '/roster')
+  await loaded(page)
+  await page.clock.fastForward(70_000)
+  await saysItMayBeOld(page)
+})
+
 test('a board that can\'t be refreshed stays, says so, and catches up', async ({ page, baseURL }) => {
   await page.clock.install()
   await openDemo(page)
