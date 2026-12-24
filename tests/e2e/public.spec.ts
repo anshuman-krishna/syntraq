@@ -53,6 +53,13 @@ test('a link can\'t put its own words on the sign-in or account page', async ({ 
   await expect(page.getByText('555 0100')).toHaveCount(0)
 })
 
+test('nobody is told to wait for a mail that is never sent', async ({ page }) => {
+  await visit(page, '/login')
+  await page.getByRole('link', { name: 'forgot your password?' }).click()
+  await expect(page.getByText('this server isn\'t set up to send mail')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'send me a link' })).toHaveCount(0)
+})
+
 test('the plan page waits for stripe instead of believing the address', async ({ page }) => {
   await page.clock.install()
   await signIn(page, 'dana')

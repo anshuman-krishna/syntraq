@@ -3,6 +3,7 @@ definePageMeta({ layout: 'plain' })
 useHead({ title: 'forgot password' })
 const email = ref('')
 const sent = ref(false)
+const { has } = useViewer()
 const { busy, error, save } = useSave()
 
 async function submit() {
@@ -17,6 +18,14 @@ async function submit() {
     </h1>
     <p class="mt-2 text-ink-2">
       if {{ email }} has an account, a link to choose a new password is on its way. it works for an hour.
+    </p>
+  </div>
+  <div v-else-if="!has.mail">
+    <h1 class="text-xl">
+      forgot your password?
+    </h1>
+    <p class="mt-2 text-ink-2">
+      this server isn't set up to send mail, so it can't send you a link to choose a new one. ask whoever runs it.
     </p>
   </div>
   <form v-else class="flex flex-col gap-3" @submit.prevent="submit">

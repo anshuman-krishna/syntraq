@@ -5,6 +5,7 @@ import { env } from '../utils/env'
 import type { SessionUser } from '../utils/session'
 import type { Actor } from './actor'
 import { audit } from './audit'
+import { emailConfigured } from './email'
 import { configuredProviders } from './oauth'
 import { listPlans } from './plans'
 
@@ -31,7 +32,8 @@ export function viewer(user: SessionUser | null) {
     },
     // the front page lists them; nobody who is signed in sees it
     plans: user ? [] : listPlans(),
-    has: { demo: env.demo, assistant: Boolean(env.anthropicKey), providers: configuredProviders() },
+    // in development mails are printed, which is as good as sent
+    has: { demo: env.demo, assistant: Boolean(env.anthropicKey), mail: emailConfigured() || !env.production, providers: configuredProviders() },
   }
 }
 export type Viewer = ReturnType<typeof viewer>

@@ -13,6 +13,7 @@
     "postinstall": "nuxt prepare",
     "db:migrate": "tsx --env-file-if-exists=.env server/db/migrate.ts",
     "db:seed": "tsx --env-file-if-exists=.env server/db/seed.ts",
+    "reset-link": "tsx --env-file-if-exists=.env server/db/resetLink.ts",
     "lint": "eslint .",
     "typecheck": "nuxt prepare && vue-tsc -b --noEmit",
     "test": "vitest run",

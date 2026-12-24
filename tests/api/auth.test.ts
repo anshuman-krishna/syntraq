@@ -2,6 +2,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { eq } from 'drizzle-orm'
 import { db } from '../../server/db/client'
 import { companies, sessions, users } from '../../server/db/schema'
+import { makeResetLink } from '../../server/services/accounts'
 import * as email from '../../server/services/email'
 import { fromBase32, totp } from '../../server/services/mfa'
 import { newId, sha256 } from '../../server/utils/crypto'
@@ -137,6 +138,21 @@ describe('passwords', () => {
     expect((await confirm()).status).toBe(400)
     expect(await me(admin)).toBeNull()
     expect((await stranger.post('/api/auth/login', { email: address, password: 'picked after a reset' })).status).toBe(200)
+  })
+
+  // npm run reset-link, for a server without mail
+  it('lets whoever runs the server make a link, and only the newest one works', async () => {
+    const company = await newCompany(server.url, 'Acme')
+    const stranger = new Client(server.url)
+    const confirm = (url: string) => stranger.post('/api/auth/password-reset/confirm', { token: new URL(url).hash.slice(1), password: 'picked after a reset' })
+    const older = makeResetLink(company.email)!
+    const newer = makeResetLink(company.email)!
+    expect((await confirm(older.url)).status).toBe(400)
+    expect((await confirm(newer.url)).status).toBe(200)
+
+    expect(makeResetLink('nobody@example.com')).toBeNull()
+    db.update(users).set({ disabledAt: new Date() }).where(eq(users.id, company.userId)).run()
+    expect(makeResetLink(company.email)).toBeNull()
   })
 })
 

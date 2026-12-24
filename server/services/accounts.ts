@@ -82,10 +82,10 @@ export function renameUser(userId: string, name: string) {
 
 const RESET_LIFETIME = 60 * 60_000
 
-// says nothing about whether the address has an account
-export function requestReset(email: string) {
+// a new link takes the place of the one before
+export function makeResetLink(email: string) {
   const user = findUserByEmail(email)
-  if (!user || user.disabledAt) return
+  if (!user || user.disabledAt) return null
   const token = newToken()
   db.transaction((tx) => {
     tx.delete(passwordResetTokens).where(eq(passwordResetTokens.userId, user.id)).run()
@@ -93,12 +93,19 @@ export function requestReset(email: string) {
       id: newId(), userId: user.id, tokenHash: sha256(token), expiresAt: new Date(Date.now() + RESET_LIFETIME),
     }).run()
   })
+  return { user, url: `${env.appUrl}/reset-password#${token}` }
+}
+
+// says nothing about whether the address has an account
+export function requestReset(email: string) {
+  const reset = makeResetLink(email)
+  if (!reset) return
   // not awaited: how long the mail takes would give away that there was one
   void sendMail({
-    to: user.email,
+    to: reset.user.email,
     subject: 'reset your syntraq password',
-    lines: [`hi ${user.name},`, 'someone asked to reset your password. if it was you, use the link within an hour. if not, ignore this and nothing changes.'],
-    link: { label: 'choose a new password', url: `${env.appUrl}/reset-password#${token}` },
+    lines: [`hi ${reset.user.name},`, 'someone asked to reset your password. if it was you, use the link within an hour. if not, ignore this and nothing changes.'],
+    link: { label: 'choose a new password', url: reset.url },
   })
 }
 
