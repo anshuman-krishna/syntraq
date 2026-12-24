@@ -1,7 +1,7 @@
 <script setup lang="ts">
 const open = ref(false)
 const root = useTemplateRef('root')
-const { data, refresh } = useFetch('/api/notifications', { server: false, lazy: true })
+const { data, refresh } = useLoad('/api/notifications')
 refreshOn(['notifications'], refresh)
 
 async function read(id?: string) {

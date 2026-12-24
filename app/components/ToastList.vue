@@ -1,5 +1,14 @@
 <script setup lang="ts">
 const { toasts, dismiss } = useToast()
+
+// most gaps are over before anyone needs to hear of them
+const old = ref(false)
+watch(() => outOfDate.live || outOfDate.page, (now, _, onCleanup) => {
+  old.value = false
+  if (!now) return
+  const timer = setTimeout(() => old.value = true, 5000)
+  onCleanup(() => clearTimeout(timer))
+})
 </script>
 
 <template>
@@ -8,6 +17,9 @@ const { toasts, dismiss } = useToast()
     role="status"
     data-no-print
   >
+    <p v-if="old" class="max-w-lg rounded border border-bad bg-panel px-3 py-2">
+      no answer from the server, so this may be out of date. trying again
+    </p>
     <div
       v-for="toast in toasts"
       :key="toast.id"

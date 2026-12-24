@@ -4,7 +4,7 @@ import { todayIn } from '#shared/time'
 
 useHead({ title: 'crew' })
 const { user, may } = useViewer()
-const { data, error, refresh } = useFetch('/api/crew', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/crew')
 refreshOn(['crew'], refresh)
 const { show } = useToast()
 

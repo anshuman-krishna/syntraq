@@ -5,10 +5,11 @@ definePageMeta({ needs: 'integrations:manage' })
 const { user } = useViewer()
 const { show, fail } = useToast()
 const { busy, error: saveError, save } = useSave()
-const { data: keys, error, refresh: refreshKeys } = useFetch('/api/api-keys', { server: false, lazy: true })
-const { data: hooks, refresh: refreshHooks } = useFetch('/api/webhooks', { server: false, lazy: true })
-const { data: rules, refresh: refreshRules } = useFetch('/api/automations', { server: false, lazy: true })
-const { data: team } = useFetch('/api/team', { server: false, lazy: true })
+const { data: keys, error: keysError, refresh: refreshKeys } = useLoad('/api/api-keys')
+const { data: hooks, error: hooksError, refresh: refreshHooks } = useLoad('/api/webhooks')
+const { data: rules, error: rulesError, refresh: refreshRules } = useLoad('/api/automations')
+const error = computed(() => keysError.value ?? hooksError.value ?? rulesError.value)
+const { data: team } = useLoad('/api/team')
 const secret = reactive({ key: '', hook: '' })
 const open = ref<'key' | 'hook' | 'rule' | null>(null)
 const editing = ref('')
@@ -100,7 +101,7 @@ async function removeRule(id: string) {
 </script>
 
 <template>
-  <LoadState :pending="!keys || !hooks || !rules" :error="error" @retry="refreshKeys()">
+  <LoadState :pending="!keys || !hooks || !rules" :error="error" @retry="refreshKeys(); refreshHooks(); refreshRules()">
     <SettingsBlock title="rules" about="when something happens, tell someone">
       <ul v-if="rules!.length" class="panel mb-3">
         <li v-for="row in rules" :key="row.id" class="flex flex-wrap items-center gap-3 border-b border-line px-3 py-2 last:border-0">

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ needs: 'audit:read' })
-const { data, error, refresh } = useFetch('/api/audit', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/audit')
 const search = ref('')
 const list = computed(() => (data.value ?? []).filter(entry => `${entry.userName} ${entry.action}`.toLowerCase().includes(search.value.trim().toLowerCase())))
 // {"name":"Truck 9","seats":2} reads better as "name Truck 9, seats 2"

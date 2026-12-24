@@ -12,6 +12,7 @@ const presets = [
   { label: 'both', from: addDays(monday, -7), to: addDays(monday, 6) },
   { label: 'last four weeks', from: addDays(monday, -28), to: addDays(monday, -1) },
 ]
+// not useLoad: one range's hours must not stay on screen under the next one's dates
 const { data, error, refresh } = useFetch('/api/reports/hours', { query: range, server: false, lazy: true })
 refreshOn(['roster'], refresh)
 

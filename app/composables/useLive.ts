@@ -8,6 +8,9 @@ type Heard = LiveMessage | { type: 'missed' }
 const SILENCE = 70_000
 const RETRY = 5_000
 
+// why what's on screen may be old: nobody can tell us about changes, or asking again failed
+export const outOfDate = reactive({ live: false, page: false })
+
 const listeners = new Set<(message: Heard) => void>()
 let source: EventSource | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -33,7 +36,7 @@ export function connectLive(onRefused: () => void) {
   stream.onopen = () => {
     heard()
     if (missed) tell({ type: 'missed' })
-    missed = false
+    missed = outOfDate.live = false
   }
   stream.onmessage = (event: MessageEvent<string>) => {
     heard()
@@ -42,7 +45,7 @@ export function connectLive(onRefused: () => void) {
   // the browser tries again by itself, unless the answer wasn't a stream: signed out, or a
   // proxy in front of a server that is restarting
   stream.onerror = () => {
-    missed = true
+    missed = outOfDate.live = true
     if (stream.readyState !== EventSource.CLOSED) return
     again(RETRY)
     onRefused()
@@ -53,7 +56,7 @@ export function disconnectLive() {
   clearTimeout(timer)
   source?.close()
   source = undefined
-  missed = false
+  missed = outOfDate.live = false
 }
 
 export function onLive(listener: (message: Heard) => void) {

@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Page, Route } from '@playwright/test'
 import { addDays, weekStart } from '../../shared/time'
-import { expect, openDemo, test, visit } from './fixtures'
+import { expect, openDemo, saysItMayBeOld, test, visit } from './fixtures'
 
 // the same person on another device, so the page only hears of it from the server
 async function addShift(page: Page, origin: string, when: 'today' | 'next saturday' = 'today') {
@@ -38,16 +38,47 @@ for (const [how, answer, wait] of BROKEN) {
   })
 }
 
-test('chat fills in what was said while it was cut off', async ({ page, baseURL }) => {
+test('a board that can\'t be refreshed stays, says so, and catches up', async ({ page, baseURL }) => {
+  await page.clock.install()
+  await openDemo(page)
+  await visit(page, '/roster')
+  await loaded(page)
+  await page.route(/\/api\/roster\?/, route => route.fulfill({ status: 429 }))
+  await addShift(page, baseURL!)
+  await saysItMayBeOld(page)
+  await loaded(page)
+  await page.unrouteAll()
+  await page.clock.fastForward(5_000)
+  await expect(added(page)).toBeVisible()
+  await expect(page.getByText('may be out of date')).toHaveCount(0)
+})
+
+test('chat fills in what was said while it was cut off, however many tries that takes', async ({ page, baseURL }) => {
+  await page.clock.install()
   await openDemo(page)
   let broken = true
   await page.route('**/api/live', route => broken ? route.abort('connectionfailed') : route.continue())
   await visit(page, '/chat')
   await expect(page.getByText('who has room?')).toBeVisible()
   await page.request.post('/api/messages', { headers: { origin: baseURL! }, data: { channelId: 'dispatch', content: 'said into the gap' } })
+  await saysItMayBeOld(page)
+  let refused = 0
+  await page.route(/\/api\/messages\?/, (route) => {
+    refused++
+    return route.fulfill({ status: 429 })
+  })
   broken = false
+  // $fetch repeats a request once by itself, so the third is the page asking again
+  await expect(async () => {
+    await page.clock.fastForward(5_000)
+    expect(refused).toBeGreaterThan(2)
+  }).toPass()
+  await expect(page.getByText('who has room?')).toBeVisible()
+  await page.unroute(/\/api\/messages\?/)
+  await page.clock.fastForward(5_000)
   await expect(page.getByText('said into the gap')).toBeVisible()
   await expect(page.getByText('who has room?')).toHaveCount(1)
+  await expect(page.getByText('may be out of date')).toHaveCount(0)
 })
 
 test('a change made while history is open shows once it is closed', async ({ page, baseURL }) => {

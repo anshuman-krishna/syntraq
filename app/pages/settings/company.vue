@@ -2,7 +2,7 @@
 definePageMeta({ needs: 'company:manage' })
 const { reload } = useViewer()
 const { show } = useToast()
-const { data, error, refresh } = useFetch('/api/company', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/company')
 const form = reactive({ name: '', timezone: '', minRestHours: 0, maxWeekHours: 0 })
 watch(data, value => value && Object.assign(form, value), { immediate: true })
 const { busy, error: saveError, save } = useSave()

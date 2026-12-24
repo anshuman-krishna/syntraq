@@ -4,7 +4,7 @@ import { daysBetween, formatDay, todayIn } from '#shared/time'
 
 useHead({ title: 'fleet' })
 const { user, may } = useViewer()
-const { data, error, refresh } = useFetch('/api/fleet', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/fleet')
 refreshOn(['fleet'], refresh)
 const { show } = useToast()
 

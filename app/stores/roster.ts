@@ -67,9 +67,11 @@ export const useRoster = defineStore('roster', () => {
   async function load(date = week.value) {
     const monday = weekStart(date)
     const mine = ++latest
-    if (monday !== week.value) loaded.value = false
+    if (monday !== week.value) {
+      loaded.value = false
+      error.value = null
+    }
     week.value = monday
-    error.value = null
     try {
       const { shifts: found, me: own, ...rest } = await $fetch('/api/roster', { query: { from: monday, to: addDays(monday, 6) } })
       if (mine !== latest) return
@@ -77,6 +79,7 @@ export const useRoster = defineStore('roster', () => {
       facts.value = rest
       me.value = own
       loaded.value = true
+      error.value = null
     } catch (cause) {
       if (mine === latest) error.value = cause
     }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 useHead({ title: 'sign-offs' })
 const { user } = useViewer()
-const { data, error, refresh } = useFetch('/api/approvals', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/approvals')
 refreshOn(['approvals'], refresh)
 const { show, fail } = useToast()
 

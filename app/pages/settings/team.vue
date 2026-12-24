@@ -4,7 +4,7 @@ import type { UserRole } from '#shared/access'
 definePageMeta({ needs: 'team:manage' })
 const { user } = useViewer()
 const { show, fail } = useToast()
-const { data, error, refresh } = useFetch('/api/team', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/team')
 
 const ROLES: { value: UserRole, label: string }[] = [
   { value: 'operator', label: 'operator' }, { value: 'manager', label: 'manager' }, { value: 'admin', label: 'admin' },

@@ -37,6 +37,14 @@ export async function signIn(page: Page, who: 'dana' | 'hana' | 'marcus', to = '
   await expect(page.getByLabel('email')).toBeHidden()
 }
 
+// the page keeps quiet about the first few seconds, so its clock is moved on until it speaks up
+export async function saysItMayBeOld(page: Page) {
+  await expect(async () => {
+    await page.clock.fastForward(5_000)
+    await expect(page.getByText('may be out of date')).toBeVisible({ timeout: 200 })
+  }).toPass()
+}
+
 // a company of its own, so tests can move the same shifts without meeting
 export async function openDemo(page: Page) {
   await visit(page, '/')

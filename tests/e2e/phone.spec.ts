@@ -1,4 +1,4 @@
-import { expect, signIn, test, visit } from './fixtures'
+import { expect, saysItMayBeOld, signIn, test, visit } from './fixtures'
 
 test('a slow connection doesn\'t lose what was typed', async ({ page }) => {
   const scripts = Promise.withResolvers<null>()
@@ -73,4 +73,22 @@ test('a checklist can be put right until it is finished', async ({ page }) => {
   await expect(page.getByText('scrape on the left rear')).toBeVisible()
   await finish.tap()
   await expect(page.getByText('1 thing to fix')).toBeVisible()
+})
+
+test('a weak signal doesn\'t take a checklist off the screen', async ({ page }) => {
+  await page.clock.install()
+  await signIn(page, 'marcus')
+  await page.getByRole('link', { name: 'checklists', exact: true }).tap()
+  await page.getByRole('listitem').filter({ hasText: 'End of day' }).getByRole('button', { name: 'fill in' }).tap()
+  await page.getByRole('button', { name: 'start' }).tap()
+  const pass = page.getByRole('button', { name: 'Fuel above half: pass' })
+  await expect(pass).toBeVisible()
+  // the answer gets through, reading it back doesn't
+  await page.route('**/api/checklists', route => route.abort('connectionfailed'))
+  await pass.tap()
+  await saysItMayBeOld(page)
+  await expect(pass).toBeVisible()
+  await page.unrouteAll()
+  await page.clock.fastForward(5_000)
+  await expect(pass).toHaveAttribute('aria-pressed', 'true')
 })

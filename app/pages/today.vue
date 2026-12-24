@@ -3,8 +3,8 @@ import { formatDay, toMinutes } from '#shared/time'
 
 useHead({ title: 'today' })
 const { user, may } = useViewer()
-const { data, error, refresh } = useFetch('/api/today', { server: false, lazy: true })
-const { data: signOffs, refresh: refreshSignOffs } = useFetch('/api/approvals', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/today')
+const { data: signOffs, refresh: refreshSignOffs } = useLoad('/api/approvals')
 refreshOn(['roster', 'crew', 'fleet'], refresh)
 refreshOn(['approvals'], refreshSignOffs)
 onMounted(() => {

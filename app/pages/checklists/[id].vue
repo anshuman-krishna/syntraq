@@ -1,7 +1,7 @@
 <script setup lang="ts">
 useHead({ title: 'checklist' })
 const route = useRoute()
-const { data, error, refresh } = useFetch('/api/checklists', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/checklists')
 refreshOn(['checklists'], refresh)
 const { fail } = useToast()
 const run = computed(() => data.value?.runs.find(item => item.id === route.params.id))

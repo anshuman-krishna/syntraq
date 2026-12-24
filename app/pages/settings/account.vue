@@ -15,9 +15,10 @@ async function saveName() {
   show('saved')
 }
 
-const { data: mfa, refresh: refreshMfa } = useFetch('/api/auth/mfa', { server: false, lazy: true })
-const { data: oauth, refresh: refreshLinks } = useFetch('/api/auth/oauth', { server: false, lazy: true })
-const { data: sessions, refresh: refreshSessions } = useFetch('/api/auth/sessions', { server: false, lazy: true })
+const { data: mfa, error: mfaError, refresh: refreshMfa } = useLoad('/api/auth/mfa')
+const { data: oauth, error: oauthError, refresh: refreshLinks } = useLoad('/api/auth/oauth')
+const { data: sessions, error: sessionsError, refresh: refreshSessions } = useLoad('/api/auth/sessions')
+const error = computed(() => mfaError.value ?? oauthError.value ?? sessionsError.value)
 
 // anything that could lock the owner out asks who is at the keyboard first
 interface Step {
@@ -140,69 +141,71 @@ function device(agent: string | null) {
       </div>
     </SettingsBlock>
 
-    <p v-if="demo" class="border-b border-line py-6 text-ink-2">
-      this is a sample account, so it has no password and can't have two-step sign-in.
-    </p>
-    <template v-else>
-      <SettingsBlock title="password" about="changing it signs out every other device">
-        <form class="flex max-w-md items-end gap-2" @submit.prevent="setPassword">
-          <TextField v-model="next" class="flex-1" label="new password, at least 10 characters" type="password" autocomplete="new-password" minlength="10" maxlength="128" required />
-          <button class="btn" :disabled="!mfa">
-            {{ mfa?.proof === 'password' ? 'change' : 'set' }}
-          </button>
-        </form>
-      </SettingsBlock>
-
-      <SettingsBlock title="two-step sign-in" about="a code from your phone as well as the password">
-        <div class="flex max-w-md flex-col gap-3">
-          <SecretOnce v-if="recoveryCodes.length" :value="recoveryCodes.join(' ')" label="it's on. keep these somewhere safe: each one gets you in once if you lose your phone. they won't be shown again." />
-          <p v-if="mfa?.enabled">
-            on. {{ plural(mfa.recoveryCodesLeft, 'recovery code') }} left.
-          </p>
-          <form v-if="setup" class="flex flex-col gap-3" @submit.prevent="confirmMfa">
-            <p>scan this with an authenticator app, or type in the key.</p>
-            <QrCode :text="setup.url" />
-            <code class="break-all">{{ setup.secret.match(/.{1,4}/g)?.join(' ') }}</code>
-            <TextField v-model="code" label="the six digits it shows" inputmode="numeric" autocomplete="one-time-code" required :error="confirming.error.value" />
-            <button class="btn btn-main self-start" :disabled="confirming.busy.value">
-              turn it on
+    <LoadState :pending="!mfa || !oauth || !sessions" :error="error" @retry="refreshMfa(); refreshLinks(); refreshSessions()">
+      <p v-if="demo" class="border-b border-line py-6 text-ink-2">
+        this is a sample account, so it has no password and can't have two-step sign-in.
+      </p>
+      <template v-else>
+        <SettingsBlock title="password" about="changing it signs out every other device">
+          <form class="flex max-w-md items-end gap-2" @submit.prevent="setPassword">
+            <TextField v-model="next" class="flex-1" label="new password, at least 10 characters" type="password" autocomplete="new-password" minlength="10" maxlength="128" required />
+            <button class="btn">
+              {{ mfa!.proof === 'password' ? 'change' : 'set' }}
             </button>
           </form>
-          <button v-else-if="mfa" class="btn self-start" @click="mfa.enabled ? stopMfa() : startMfa()">
-            {{ mfa.enabled ? 'turn it off' : 'set it up' }}
-          </button>
-        </div>
-      </SettingsBlock>
+        </SettingsBlock>
 
-      <SettingsBlock v-if="oauth?.available.length" title="other ways in">
-        <ul>
-          <li v-for="provider in oauth.available" :key="provider" class="flex items-center gap-3 py-1">
-            <span class="mr-auto">{{ [provider, linkOf(provider)?.email].filter(Boolean).join(', ') }}</span>
-            <button v-if="linkOf(provider)" class="btn" @click="disconnect(linkOf(provider)!.id)">
-              disconnect
+        <SettingsBlock title="two-step sign-in" about="a code from your phone as well as the password">
+          <div class="flex max-w-md flex-col gap-3">
+            <SecretOnce v-if="recoveryCodes.length" :value="recoveryCodes.join(' ')" label="it's on. keep these somewhere safe: each one gets you in once if you lose your phone. they won't be shown again." />
+            <p v-if="mfa!.enabled">
+              on. {{ plural(mfa!.recoveryCodesLeft, 'recovery code') }} left.
+            </p>
+            <form v-if="setup" class="flex flex-col gap-3" @submit.prevent="confirmMfa">
+              <p>scan this with an authenticator app, or type in the key.</p>
+              <QrCode :text="setup.url" />
+              <code class="break-all">{{ setup.secret.match(/.{1,4}/g)?.join(' ') }}</code>
+              <TextField v-model="code" label="the six digits it shows" inputmode="numeric" autocomplete="one-time-code" required :error="confirming.error.value" />
+              <button class="btn btn-main self-start" :disabled="confirming.busy.value">
+                turn it on
+              </button>
+            </form>
+            <button v-else class="btn self-start" @click="mfa!.enabled ? stopMfa() : startMfa()">
+              {{ mfa!.enabled ? 'turn it off' : 'set it up' }}
             </button>
-            <button v-else class="btn" :disabled="!mfa" @click="connect(provider)">
-              connect
+          </div>
+        </SettingsBlock>
+
+        <SettingsBlock v-if="oauth!.available.length" title="other ways in">
+          <ul>
+            <li v-for="provider in oauth!.available" :key="provider" class="flex items-center gap-3 py-1">
+              <span class="mr-auto">{{ [provider, linkOf(provider)?.email].filter(Boolean).join(', ') }}</span>
+              <button v-if="linkOf(provider)" class="btn" @click="disconnect(linkOf(provider)!.id)">
+                disconnect
+              </button>
+              <button v-else class="btn" @click="connect(provider)">
+                connect
+              </button>
+            </li>
+          </ul>
+        </SettingsBlock>
+      </template>
+
+      <SettingsBlock title="signed in on">
+        <ul class="panel">
+          <li v-for="session in sessions" :key="session.id" class="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0">
+            <span class="mr-auto">{{ device(session.userAgent) }} <span class="note">since {{ ago(session.createdAt) }}</span></span>
+            <span v-if="session.current" class="tag tag-on">this one</span>
+            <button v-else class="btn" @click="endSession(session.id)">
+              sign out
             </button>
           </li>
         </ul>
+        <button v-if="sessions!.length > 1" class="btn mt-3" @click="endSession()">
+          sign out everywhere else
+        </button>
       </SettingsBlock>
-    </template>
-
-    <SettingsBlock title="signed in on">
-      <ul v-if="sessions" class="panel">
-        <li v-for="session in sessions" :key="session.id" class="flex items-center gap-3 border-b border-line px-3 py-2 last:border-0">
-          <span class="mr-auto">{{ device(session.userAgent) }} <span class="note">since {{ ago(session.createdAt) }}</span></span>
-          <span v-if="session.current" class="tag tag-on">this one</span>
-          <button v-else class="btn" @click="endSession(session.id)">
-            sign out
-          </button>
-        </li>
-      </ul>
-      <button v-if="(sessions?.length ?? 0) > 1" class="btn mt-3" @click="endSession()">
-        sign out everywhere else
-      </button>
-    </SettingsBlock>
+    </LoadState>
 
     <ModalForm v-if="step" :title="step.title" :submit="step.submit" :busy="proving.busy.value" :error="mfa?.proof === 'recent' ? '' : proving.error.value" @submit="prove" @close="step = null">
       <TextField v-if="mfa?.proof === 'password'" v-model="proof" label="your password as it is now" type="password" autocomplete="current-password" required autofocus />

@@ -10,7 +10,7 @@ interface Filters {
 }
 const filters = defineModel<Filters>({ required: true })
 const { fail, show } = useToast()
-const { data: views, refresh } = useFetch<{ id: string, name: string, filters: Filters }[]>('/api/saved-views', { server: false, lazy: true })
+const { data: views, refresh } = useLoad<{ id: string, name: string, filters: Filters }[]>('/api/saved-views')
 const naming = ref(false)
 const name = ref('')
 const picked = ref('')

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({ needs: 'billing:manage' })
 const { user } = useViewer()
-const { data, error, refresh } = useFetch('/api/billing', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/billing')
 const { busy, error: saveError, save } = useSave()
 
 const plan = computed(() => data.value?.plans.find(item => item.id === data.value!.current))

@@ -27,7 +27,7 @@ function merge(found: Message[]) {
   messages.value = [...all.values()].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 async function load() {
-  loaded.value = false
+  loaded.value = more.value = false
   error.value = null
   messages.value = []
   const asked = channel.value
@@ -39,7 +39,7 @@ async function load() {
     loaded.value = true
     await toEnd()
   } catch (cause) {
-    error.value = cause
+    if (asked === channel.value) error.value = cause
   }
 }
 async function loadOlder() {
@@ -62,8 +62,11 @@ function add(found: Message[]) {
 }
 async function catchUp() {
   const asked = channel.value
-  const page = await $fetch('/api/messages', { query: { channelId: asked } }).catch(() => null)
+  const page = await $fetch('/api/messages', { query: { channelId: asked } }).catch((cause: unknown) => {
+    if (asked === channel.value) error.value = cause
+  })
   if (!page || asked !== channel.value) return
+  error.value = null
   // with a whole page missed, what's on screen doesn't join up with it any more
   if (page.more && !page.messages.some(message => messages.value.some(other => other.id === message.id))) {
     messages.value = []
@@ -120,28 +123,25 @@ const sameRun = (index: number) => {
     </PageHead>
     <div class="panel flex min-h-0 flex-1 flex-col">
       <div ref="list" class="flex-1 overflow-y-auto px-4 py-3" role="log" :aria-label="channel" tabindex="0">
-        <div v-if="error" role="alert">
-          {{ errorText(error) }} <button class="btn btn-text" @click="load">
-            try again
+        <LoadState :pending="!loaded" :error="error" @retry="loaded ? catchUp() : load()">
+          <p v-if="!messages.length" class="text-ink-2">
+            nobody has written in {{ channel }} yet
+          </p>
+          <button v-if="more" class="btn btn-text px-0" @click="loadOlder">
+            older messages
           </button>
-        </div>
-        <p v-else-if="loaded && !messages.length" class="text-ink-2">
-          nobody has written in {{ channel }} yet
-        </p>
-        <button v-if="more" class="btn btn-text px-0" @click="loadOlder">
-          older messages
-        </button>
-        <template v-for="(message, index) in messages" :key="message.id">
-          <p v-if="index === 0 || dayOf(messages[index - 1]!) !== dayOf(message)" class="label mb-1 mt-4 border-b border-line pb-1 first:mt-0">
-            {{ formatDay(dayOf(message)) }}
-          </p>
-          <p v-if="!sameRun(index)" class="mt-2.5">
-            <span class="font-semibold">{{ message.userName }}</span> <time class="note" :datetime="message.createdAt">{{ timeOf(message) }}</time>
-          </p>
-          <p class="whitespace-pre-line break-words">
-            {{ message.content }}
-          </p>
-        </template>
+          <template v-for="(message, index) in messages" :key="message.id">
+            <p v-if="index === 0 || dayOf(messages[index - 1]!) !== dayOf(message)" class="label mb-1 mt-4 border-b border-line pb-1 first:mt-0">
+              {{ formatDay(dayOf(message)) }}
+            </p>
+            <p v-if="!sameRun(index)" class="mt-2.5">
+              <span class="font-semibold">{{ message.userName }}</span> <time class="note" :datetime="message.createdAt">{{ timeOf(message) }}</time>
+            </p>
+            <p class="whitespace-pre-line break-words">
+              {{ message.content }}
+            </p>
+          </template>
+        </LoadState>
       </div>
       <form class="flex items-end gap-2 border-t border-line p-3" @submit.prevent="send">
         <textarea v-model="text" class="input resize-none" rows="1" :aria-label="`message to ${channel}`" :placeholder="`message ${channel}`" maxlength="2000" @keydown.enter="onEnter" />

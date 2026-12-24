@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NOTIFICATION_TYPES, type NotificationType } from '#shared/events'
 
-const { data, error, refresh } = useFetch('/api/notifications/preferences', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/notifications/preferences')
 const { fail } = useToast()
 async function toggle(type: NotificationType, on: boolean) {
   await $fetch('/api/notifications/preferences', { method: 'PATCH', body: { [type]: on } }).catch(fail)

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 const { shiftId } = defineProps<{ shiftId: string }>()
-const { data, refresh } = useFetch('/api/comments', { query: { shiftId }, server: false, lazy: true })
+const { data, refresh } = useLoad('/api/comments', { query: { shiftId } })
 refreshOn(['comments'], refresh)
 const text = ref('')
 const { busy, error, save } = useSave()

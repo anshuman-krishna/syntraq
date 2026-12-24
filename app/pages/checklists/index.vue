@@ -1,8 +1,8 @@
 <script setup lang="ts">
 useHead({ title: 'checklists' })
 const { may } = useViewer()
-const { data, error, refresh } = useFetch('/api/checklists', { server: false, lazy: true })
-const { data: fleet } = useFetch('/api/fleet', { server: false, lazy: true })
+const { data, error, refresh } = useLoad('/api/checklists')
+const { data: fleet } = useLoad('/api/fleet')
 refreshOn(['checklists'], refresh)
 const { show, fail } = useToast()
 const editable = computed(() => may('checklists:edit'))

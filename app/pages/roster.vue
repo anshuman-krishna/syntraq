@@ -304,7 +304,7 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
 
     <HistoryBar v-if="history" v-model="history.step" :changes="history.changes" :names="roster" class="mb-3" @close="history = null" />
 
-    <LoadState :pending="!roster.loaded" :error="roster.error" @retry="roster.load(date)">
+    <LoadState :pending="!roster.loaded" :error="roster.error" @retry="catchUp">
       <EmptyNote v-if="!roster.facts.crew.length" title="there's nobody to roster yet">
         <p>add the people who drive, dig and fix first. shifts are given to crew, and vehicles are optional.</p>
         <template v-if="may('crew:edit')" #action>
