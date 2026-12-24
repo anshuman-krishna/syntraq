@@ -22,10 +22,10 @@ it('brings a v1 database up to date without losing anything', () => {
   const sqlite = v1Database()
   const before = Object.fromEntries((sqlite.prepare('SELECT name FROM sqlite_master WHERE type = \'table\'').pluck().all() as string[])
     .map(name => [name, sqlite.prepare(`SELECT count(*) FROM ${name}`).pluck().get()]))
-  expect(migrate(sqlite)).toEqual(['0001_v1_tables.sql', '0002_v5.sql'])
+  expect(migrate(sqlite)).toEqual(['0001_v1_tables.sql', '0002_v5.sql', '0003_saved_view_filters.sql'])
   expect(migrate(sqlite)).toEqual([])
 
-  for (const name of ['companies', 'users', 'employees', 'vehicles', 'shifts', 'workflows', 'messages', 'api_keys', 'api_usage_logs']) {
+  for (const name of ['companies', 'users', 'employees', 'vehicles', 'shifts', 'workflows', 'messages', 'api_keys', 'api_usage_logs', 'saved_views']) {
     expect([name, sqlite.prepare(`SELECT count(*) FROM ${name}`).pluck().get()]).toEqual([name, before[name]])
   }
   // the recordings are no longer used, but they're someone's data. empty tables just go.
@@ -35,6 +35,7 @@ it('brings a v1 database up to date without losing anything', () => {
   const db = drizzle(sqlite, { schema })
   expect(db.select().from(schema.users).get()).toMatchObject({ email: 'sarah@example.com', role: 'admin', passwordHash: 'hash', disabledAt: null })
   expect(db.select().from(schema.shifts).get()).toMatchObject({ startTime: '06:00', version: 1 })
+  expect(db.select().from(schema.savedViews).all().map(view => JSON.parse(view.filters) as unknown)).toEqual([{ search: 'mi', role: 'driver', status: 'active' }, {}])
   expect(sqlite.pragma('foreign_key_check')).toEqual([])
   expect(sqlite.pragma('foreign_keys', { simple: true })).toBe(1)
 })

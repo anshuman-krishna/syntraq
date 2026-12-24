@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import type { CrewRole } from '#shared/roster'
+import type { CrewRole, ShiftStatus } from '#shared/roster'
 
 interface Filters {
   search?: string | undefined
   role?: CrewRole | undefined
+  status?: ShiftStatus | undefined
   rows?: RowsBy | undefined
   conflictsOnly?: boolean | undefined
 }

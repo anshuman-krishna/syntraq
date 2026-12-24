@@ -339,3 +339,5 @@ INSERT INTO messages VALUES ('m1', 'c1', 'general', 'u1', 'Sarah', 'hi', NULL, 1
 INSERT INTO replay_sessions VALUES ('r1', 'c1', 'u1', 'Sarah', 1700000000, NULL, '/roster', 0);
 INSERT INTO api_keys VALUES ('k1', 'c1', 'office', '$argon2id$x', 'abcdefgh', '{"shifts":true}', NULL, 1700000000);
 INSERT INTO api_usage_logs VALUES ('l1', 'k1', 'c1', 'GET', '/api/public/shifts', 200, 12, 1700000000);
+INSERT INTO saved_views VALUES ('sv1', 'u1', 'c1', 'late drivers', '{"searchQuery":"mi","filterRole":"driver","filterStatus":"active","sortField":"name","sortDirection":"asc"}', 1700000000);
+INSERT INTO saved_views VALUES ('sv2', 'u1', 'c1', 'everyone', '{"filterRole":"all","filterStatus":"all"}', 1700000000);

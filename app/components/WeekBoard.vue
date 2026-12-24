@@ -54,10 +54,10 @@ const open = (shift: Shift) => {
 
 <template>
   <div class="panel overflow-x-auto" data-board>
-    <table class="w-full min-w-[900px] table-fixed border-collapse">
+    <table class="w-full min-w-[740px] table-fixed border-collapse">
       <thead>
         <tr class="bg-sunken">
-          <th class="sticky left-0 z-10 w-40 border-b border-line bg-sunken px-3 py-1.5 text-left" scope="col">
+          <th class="sticky left-0 z-10 w-36 border-b border-line bg-sunken px-3 py-1.5 text-left" scope="col">
             <span class="label">{{ by === 'crew' ? 'crew' : 'vehicle' }}</span>
           </th>
           <th

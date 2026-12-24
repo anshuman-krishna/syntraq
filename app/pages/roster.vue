@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { conflictsFor, CREW_ROLES, findConflicts, type CrewRole, type Shift } from '#shared/roster'
+import { conflictsFor, CREW_ROLES, SHIFT_STATUSES, type CrewRole, type Shift, type ShiftStatus } from '#shared/roster'
 import { addDays, dayNumber, daysBetween, formatDay, minutesNowIn, todayIn, weekStart } from '#shared/time'
 
 useHead({ title: 'roster' })
@@ -20,7 +20,7 @@ function tick() {
 const asked = typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : today.value
 const date = ref(asked)
 const view = ref<'week' | 'day'>('week')
-const by = ref<RowsBy>('crew')
+const by = ref<RowsBy>(route.query.rows === 'vehicles' ? 'vehicles' : 'crew')
 const week = computed(() => weekStart(date.value))
 const lastDay = computed(() => addDays(week.value, 6))
 
@@ -50,6 +50,7 @@ const shiftBy = (direction: number) => go(addDays(date.value, direction * (view.
 // what is shown
 const search = ref('')
 const role = ref<CrewRole | ''>('')
+const status = ref<ShiftStatus | ''>('')
 const problemsOnly = ref(false)
 
 const history = ref<{ changes: RosterChange[], step: number } | null>(null)
@@ -69,13 +70,14 @@ const past = computed(() => {
 })
 const base = computed(() => past.value ?? roster.shifts)
 const shown = computed(() => draft.value ? [...base.value.filter(shift => shift.id !== draft.value!.id), draft.value] : base.value)
-const problems = computed(() => past.value || draft.value ? problemsByShift(findConflicts(shown.value, roster.facts)) : roster.problems)
+const problems = computed(() => past.value || draft.value ? problemsByShift(roster.conflictsIn(shown.value)) : roster.problems)
 const draftProblems = computed(() => draft.value ? conflictsFor(draft.value, base.value, roster.facts) : [])
 
 const matching = computed(() => {
   const term = search.value.trim().toLowerCase()
   return shown.value.filter((shift) => {
     if (problemsOnly.value && !problems.value.has(shift.id) && shift.id !== draft.value?.id) return false
+    if (status.value && shift.status !== status.value) return false
     if (!term) return true
     const person = roster.crewById.get(shift.employeeId)?.name ?? ''
     const vehicle = shift.vehicleId ? roster.vehicleById.get(shift.vehicleId)?.name ?? '' : ''
@@ -91,7 +93,7 @@ const inView = computed(() => view.value === 'week'
 
 const rows = computed<BoardRow[]>(() => {
   const busy = new Set(inView.value.map(shift => rowOf(shift, by.value)))
-  const filtered = Boolean(search.value.trim()) || problemsOnly.value
+  const filtered = Boolean(search.value.trim() || status.value) || problemsOnly.value
   if (by.value === 'crew') {
     return roster.facts.crew
       .filter(person => (person.status === 'active' || busy.has(person.id)) && (!role.value || person.role === role.value) && (!filtered || busy.has(person.id)))
@@ -178,10 +180,11 @@ const changedNow = computed(() => history.value?.changes[history.value.step - 1]
 
 const filling = ref(false)
 const viewState = computed({
-  get: () => ({ search: search.value, role: role.value || undefined, rows: by.value, conflictsOnly: problemsOnly.value }),
+  get: () => ({ search: search.value, role: role.value || undefined, status: status.value || undefined, rows: by.value, conflictsOnly: problemsOnly.value }),
   set: (value) => {
     search.value = value.search ?? ''
     role.value = value.role ?? ''
+    status.value = value.status ?? ''
     by.value = value.rows ?? 'crew'
     problemsOnly.value = value.conflictsOnly ?? false
   },
@@ -276,6 +279,14 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
           {{ option }}s
         </option>
       </select>
+      <select v-model="status" class="input hidden w-auto md:block" aria-label="status">
+        <option value="">
+          every status
+        </option>
+        <option v-for="option in SHIFT_STATUSES" :key="option" :value="option">
+          {{ option }}
+        </option>
+      </select>
       <label class="flex min-h-8 items-center gap-1.5 px-1"><input v-model="problemsOnly" type="checkbox"> problems only</label>
       <SavedViews v-model="viewState" class="hidden md:block" />
       <a v-if="may('data:export')" class="btn btn-text ml-auto hidden md:inline-flex" href="/api/export/shifts" download>export csv</a>
@@ -296,7 +307,7 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
         </template>
       </EmptyNote>
 
-      <div v-else class="grid items-start gap-4" :class="editing || roster.conflicts.length ? 'xl:grid-cols-[minmax(0,1fr)_320px]' : ''">
+      <div v-else class="grid items-start gap-4" :class="editing || roster.conflicts.length ? 'xl:grid-cols-[minmax(0,1fr)_288px] 2xl:grid-cols-[minmax(0,1fr)_320px]' : ''">
         <div class="min-w-0">
           <div class="hidden md:block">
             <WeekBoard v-if="view === 'week'" v-bind="boardProps" :week="week" :today="today" v-on="board" @day="date = $event; view = 'day'" />
