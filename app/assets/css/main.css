@@ -80,7 +80,7 @@
   .btn[aria-pressed='true'], .btn[aria-selected='true'] { background: var(--ink); border-color: var(--ink); color: var(--panel); }
 
   .input {
-    width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius);
+    width: 100%; max-width: 100%; min-height: 32px; padding: 4px 8px; border: 1px solid var(--line-strong); border-radius: var(--radius);
     background: var(--panel); color: var(--ink);
   }
   .input::placeholder { color: var(--ink-3); }

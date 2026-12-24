@@ -22,6 +22,14 @@ for (const who of ['marcus', 'hana', 'dana'] as const) {
   })
 }
 
+test('a long email wraps before it reaches the form beside it', async ({ page }) => {
+  await openDemo(page)
+  await visit(page, '/settings/account')
+  const email = page.locator('section').getByText('@demo.invalid')
+  await expect(email).toBeVisible()
+  expect(await email.evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0)
+})
+
 test('what is typed while a message is on its way stays', async ({ page }) => {
   await openDemo(page)
   await page.getByRole('link', { name: 'chat', exact: true }).click()
