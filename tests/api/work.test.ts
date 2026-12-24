@@ -196,7 +196,9 @@ describe('exports and search', () => {
     await admin.post('/api/fleet/vehicles', vehicleInput('Hydrovac 11', { plate: 'HVX 1183' }))
     expect((await admin.get('/api/search?q=hvx')).body).toMatchObject([{ type: 'vehicle', label: 'Hydrovac 11' }])
     expect((await admin.get('/api/search?q=PRI')).body).toMatchObject([{ type: 'crew', label: 'Priya' }])
-    for (const q of ['p', '', '%25%25']) expect((await admin.get<unknown[]>(`/api/search?q=${q}`)).body.length).toBeLessThanOrEqual(q === '%25%25' ? 2 : 0)
+    await admin.post('/api/fleet/vehicles', vehicleInput('Spare_2 (50%)', { plate: 'AB 1' }))
+    for (const q of ['e_2', '50%25', 'spare_2 (50%25)']) expect((await admin.get(`/api/search?q=${q}`)).body).toMatchObject([{ label: 'Spare_2 (50%)' }])
+    for (const q of ['p', '', '__', '%25%25', '%5C%5C', 'h_drovac']) expect((await admin.get(`/api/search?q=${q}`)).body).toEqual([])
   })
 
   it('shows contact details to managers only', async () => {

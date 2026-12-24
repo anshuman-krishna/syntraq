@@ -1,4 +1,5 @@
-import { and, eq, like, or } from 'drizzle-orm'
+import { and, eq, or, sql } from 'drizzle-orm'
+import type { AnySQLiteColumn } from 'drizzle-orm/sqlite-core'
 import { db } from '../db/client'
 import { employees, vehicles, workflows } from '../db/schema'
 
@@ -14,14 +15,14 @@ const PER_TYPE = 5
 export function search(companyId: string, query: string): SearchResult[] {
   const term = query.trim()
   if (term.length < 2) return []
-  // % and _ are wildcards in LIKE
-  const pattern = `%${term.replace(/[%_]/g, '')}%`
+  // not LIKE, where % and _ would match anything
+  const has = (column: AnySQLiteColumn) => sql`instr(lower(${column}), lower(${term})) > 0`
   const crew = db.select().from(employees)
-    .where(and(eq(employees.companyId, companyId), like(employees.name, pattern))).limit(PER_TYPE).all()
+    .where(and(eq(employees.companyId, companyId), has(employees.name))).limit(PER_TYPE).all()
   const fleet = db.select().from(vehicles)
-    .where(and(eq(vehicles.companyId, companyId), or(like(vehicles.name, pattern), like(vehicles.plate, pattern)))).limit(PER_TYPE).all()
+    .where(and(eq(vehicles.companyId, companyId), or(has(vehicles.name), has(vehicles.plate)))).limit(PER_TYPE).all()
   const lists = db.select().from(workflows)
-    .where(and(eq(workflows.companyId, companyId), like(workflows.name, pattern))).limit(PER_TYPE).all()
+    .where(and(eq(workflows.companyId, companyId), has(workflows.name))).limit(PER_TYPE).all()
   return [
     ...crew.map(row => ({ type: 'crew' as const, id: row.id, label: row.name, detail: row.role })),
     ...fleet.map(row => ({ type: 'vehicle' as const, id: row.id, label: row.name, detail: row.plate })),
