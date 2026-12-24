@@ -104,7 +104,8 @@ const open = (shift: Shift) => {
               @keydown="onKeydown(shift, $event)"
               @click="open(shift)"
             >
-              <span class="block truncate" :class="shift.id === dragging && 'font-semibold'">{{ timeRange(shift) }}</span>
+              <!-- the +1 drops to a second, hidden line before the end time gets cut -->
+              <span class="flex h-4 flex-wrap gap-x-1 overflow-hidden" :class="shift.id === dragging && 'font-semibold'"><span>{{ shift.startTime }}-{{ shift.endTime }}</span><span v-if="shift.endTime <= shift.startTime">+1</span></span>
               <span class="block truncate font-normal text-ink-2">{{ shiftCaption(shift, by, names) || '\u00a0' }}</span>
             </button>
             <button

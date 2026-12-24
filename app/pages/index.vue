@@ -46,7 +46,7 @@ const rest = [
         <h1 class="max-w-[18ch] text-[34px] leading-[1.08] tracking-[-0.01em] md:text-[52px]">
           a roster for crews that drive, dig and haul
         </h1>
-        <p class="mt-4 max-w-[54ch] text-base text-ink-2">
+        <p class="mt-4 max-w-[56ch] text-base text-pretty text-ink-2">
           move a shift and it tells you what that breaks: who is double-booked, who hasn't slept, which truck is in the shop. this is the real board, so try it.
         </p>
       </div>
