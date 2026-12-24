@@ -73,7 +73,7 @@ each is off until its settings are there.
 
 - **mail** goes out through resend: `EMAIL_PROVIDER=resend`, `EMAIL_API_KEY`, `EMAIL_FROM`. without it an invite gives you the link to pass on, and `npm run reset-link` makes one for a forgotten password.
 - **google and microsoft**: an id and a secret for each, and `/api/auth/oauth/google/callback` or `/api/auth/oauth/microsoft/callback` after your address as the callback. people connect theirs under settings, account.
-- **stripe**: the secret key, the two price ids, and a webhook to `/api/billing/webhook` with the three `customer.subscription` events and its signing secret. without it nobody can pay, and every company is on `DEFAULT_PLAN`.
+- **stripe**: the secret key, the two price ids, and a webhook to `/api/billing/webhook` for `customer.subscription.created`, `.updated` and `.deleted`, and its signing secret. without it nobody can pay, and every company is on `DEFAULT_PLAN`.
 - **ask**: `ANTHROPIC_API_KEY`. every question costs you money and sends the next two weeks of the roster to anthropic.
 - **a public demo**: `DEMO_MODE=true` puts a button on the front page that opens a copy of the sample company. each visitor gets their own, it is deleted after a day, and it can't send mail or webhooks, make keys or use ask.
 
@@ -93,12 +93,12 @@ what people will notice:
 - **everyone signs in once more.** passwords, authenticator apps, recovery codes and connected google or microsoft accounts are kept. one address gets 20 sign-ins in 15 minutes, and a two-step code counts as one, so a big office needs a few rounds.
 - **every company starts on utc**, so "today" can begin at the wrong hour. admins are asked to pick a time zone on the today page.
 - double bookings that version one let through are on the list next to the roster, along with short rest and long weeks. nothing is moved for you.
-- each vehicle has one seat until you say otherwise.
+- each vehicle has one seat until you say otherwise, so two people on one truck count as a clash.
 - new passwords need 10 characters. old ones still work.
 
 what your other systems will notice:
 
-- **webhooks are signed differently.** `x-webhook-signature`, a plain hmac of the body, is now `x-syntraq-signature`, which covers the time as well. [the readme](README.md#webhooks) has a function that checks it. the secrets are the same as before. the event is in `x-syntraq-event`, the body has `id` and `createdAt` where `timestamp` was, and the address has to be https.
+- **webhooks are signed differently.** `x-webhook-signature`, a plain hmac of the body, is now `x-syntraq-signature`, which covers the time as well. [the readme](README.md#webhooks) has a function that checks it. the secrets are the same as before. the event is in `x-syntraq-event` and the delivery's id in `x-syntraq-delivery`. the body has `id` and `createdAt` where `timestamp` was. the address has to be https.
 - **webhooks really go out now**, and so do rules that tell someone. version one only sent the ones you made with the test button.
 - webhooks and rules for `workflow.created`, `escalation.created` and `escalation.resolved` are switched off, because those events are gone. so are rules that did anything other than tell someone. a webhook that listened to everything listens to the ten events there are.
 - api keys and the four lists work as before, without `companyId` in the rows. `/api/public/health` and `/api/status` became `/api/health`. `/api/public/features` and `/api/public/status` are gone.

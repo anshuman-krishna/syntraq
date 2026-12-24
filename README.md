@@ -25,9 +25,9 @@ open http://localhost:3000. the board on the front page works without signing in
 
 | sign in as | role | what that gets you |
 | --- | --- | --- |
-| dana@harrowcreek.example | admin | everything |
-| hana@harrowcreek.example | manager | plans the week, runs the crew and the fleet, answers sign-offs |
-| marcus@harrowcreek.example | operator | sees the roster, starts and finishes his own shifts, fills in checklists |
+| `dana@harrowcreek.example` | admin | everything |
+| `hana@harrowcreek.example` | manager | plans the week, runs the crew and the fleet, answers sign-offs |
+| `marcus@harrowcreek.example` | operator | sees the roster, starts and finishes his own shifts, fills in checklists |
 
 [howtorunstuff.md](howtorunstuff.md) covers a real server, the optional parts, and [coming from version one](howtorunstuff.md#coming-from-version-one).
 
@@ -53,7 +53,7 @@ the limits are 10 hours off and 60 hours a week until an admin changes them. the
 ## planning together
 
 - boards that are open somewhere else follow along. nothing moves while you are holding a shift.
-- if someone changes a shift while you have it open, the form says what they did and keeps what you typed. a save that crosses theirs is refused first.
+- if someone changes a shift while you have it open, the form says what they did and keeps what you typed. nothing of theirs is replaced before you have seen it.
 - every change is kept with who made it. "history" steps back through the week.
 - ctrl z takes back your own last changes, up to 50, unless someone has touched the shift since.
 - "fill week" copies the week before or a pattern you saved. it adds what fits and lists what it left out.
@@ -79,7 +79,7 @@ on a mac, cmd works as well as ctrl.
 - **today**: who is out, who is late, what to sort out before the end of next week, which inspections are due.
 - **crew and fleet**: people, vehicles, shop work. someone whose crew entry has the address they sign in with hears about changes to their own shifts, and can start and finish them.
 - **checklists**: written in the office, filled in on a phone. a failed step needs a word on what is wrong.
-- **sign-offs**: ask a manager to agree to a shift or to shop work. nobody can answer their own.
+- **sign-offs**: ask a manager to agree to a shift or to shop work. nobody can answer their own, and operators only see what they asked for.
 - **chat**, in three channels, and comments on a shift.
 - **hours**: rostered and worked, nights and weekends for each person, days out for each vehicle. hours, shifts, crew, vehicles and the activity log all come as csv.
 - **rules**: when something happens, tell someone. "when a checklist is finished and failed is over 0" is a good first one.
