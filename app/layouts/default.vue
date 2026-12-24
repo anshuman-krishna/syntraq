@@ -33,10 +33,18 @@ onBeforeUnmount(disconnectLive)
 const others = computed(() => people.value.filter(person => person.id !== user.value?.id))
 const active = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
 
+// a full load, so nothing of this company stays in memory
+const leave = () => location.assign('/login')
+let browser: BroadcastChannel | undefined
+onMounted(() => {
+  browser = new BroadcastChannel('signed out')
+  browser.onmessage = leave
+})
+onBeforeUnmount(() => browser?.close())
 async function signOut() {
   await $fetch('/api/auth/logout', { method: 'POST' })
-  // a full load, so nothing of this company stays in memory
-  location.assign('/login')
+  browser?.postMessage('')
+  leave()
 }
 
 function onKey(event: KeyboardEvent) {

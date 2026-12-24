@@ -2,7 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { once } from 'node:events'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import type { Page, Route } from '@playwright/test'
+import type { BrowserContext, Page, Route } from '@playwright/test'
 import { addDays, weekStart } from '../../shared/time'
 import { expect, openDemo, saysItMayBeOld, test, visit } from './fixtures'
 
@@ -90,6 +90,48 @@ test('chat fills in what was said while it was cut off, however many tries that 
   await expect(page.getByText('said into the gap')).toBeVisible()
   await expect(page.getByText('who has room?')).toHaveCount(1)
   await expect(page.getByText('may be out of date')).toHaveCount(0)
+})
+
+// to a test browser every page is being looked at, so switching tabs is played out
+const pretendTabs = (context: BrowserContext) => context.addInitScript(() => {
+  Object.defineProperty(document, 'hidden', { get: () => document.documentElement.dataset.away === 'yes' })
+})
+const look = (tab: Page, away: 'yes' | 'no') => tab.evaluate((value) => {
+  document.documentElement.dataset.away = value
+  document.dispatchEvent(new Event('visibilitychange'))
+}, away)
+
+// over plain http a browser has six connections for a server, and every tab holds one to listen on
+test('any number of tabs can be open, and one that was away catches up', async ({ page, context, baseURL }) => {
+  await openDemo(page)
+  await pretendTabs(context)
+  await visit(page, '/roster')
+  await loaded(page)
+  let last = page
+  for (let n = 0; n < 6; n++) {
+    await look(last, 'yes')
+    last = await context.newPage()
+    await visit(last, '/roster')
+    await loaded(last)
+  }
+  await addShift(page, baseURL!)
+  await expect(added(last)).toBeVisible()
+  await look(last, 'yes')
+  await expect(added(page)).toHaveCount(0)
+  await look(page, 'no')
+  await expect(added(page)).toBeVisible()
+})
+
+test('signing out takes the tabs along that nobody is looking at', async ({ page, context }) => {
+  await openDemo(page)
+  await pretendTabs(context)
+  const other = await context.newPage()
+  await visit(other, '/roster')
+  await loaded(other)
+  await look(other, 'yes')
+  await page.getByRole('button', { name: 'sign out' }).click()
+  await page.waitForURL('**/login')
+  await other.waitForURL('**/login')
 })
 
 test('a change made while history is open shows once it is closed', async ({ page, baseURL }) => {

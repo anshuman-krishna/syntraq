@@ -15,19 +15,20 @@ const listeners = new Set<(message: Heard) => void>()
 let source: EventSource | undefined
 let timer: ReturnType<typeof setTimeout> | undefined
 let missed = false
+let onRefused = () => {}
 
 function tell(message: Heard) {
   for (const listener of listeners) listener(message)
 }
 
-export function connectLive(onRefused: () => void) {
+function connect() {
   source?.close()
   const stream = source = new EventSource('/api/live')
   const again = (wait: number) => {
     clearTimeout(timer)
     timer = setTimeout(() => {
       missed = outOfDate.live = true
-      connectLive(onRefused)
+      connect()
     }, wait)
   }
   const heard = () => again(SILENCE)
@@ -52,10 +53,34 @@ export function connectLive(onRefused: () => void) {
   }
 }
 
-export function disconnectLive() {
+function hangUp() {
   clearTimeout(timer)
   source?.close()
   source = undefined
+}
+
+// over plain http a browser has six connections for a server, shared by all its tabs. with six boards
+// open nothing else would get through, not even a save. so a tab nobody looks at gives up its own,
+// and catches up when someone does
+function onLook() {
+  if (document.hidden) {
+    hangUp()
+    missed = true
+  } else if (!source) {
+    connect()
+    if (missed) tell({ type: 'missed' })
+  }
+}
+
+export function connectLive(refused: () => void) {
+  onRefused = refused
+  document.addEventListener('visibilitychange', onLook)
+  onLook()
+}
+
+export function disconnectLive() {
+  document.removeEventListener('visibilitychange', onLook)
+  hangUp()
   missed = outOfDate.live = false
 }
 
