@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'plain' })
 useHead({ title: 'join' })
-const { user, reload } = useViewer()
+const { user, enter } = useViewer()
 const token = ref('')
 const invite = ref<{ email: string, companyName: string }>()
 const form = reactive({ name: '', password: '' })
@@ -15,9 +15,7 @@ onMounted(async () => {
 })
 
 async function submit() {
-  if (!await save(() => $fetch('/api/invites/accept', { method: 'POST', body: { token: token.value, ...form } }))) return
-  await reload()
-  await navigateTo('/today')
+  if (await save(() => $fetch('/api/invites/accept', { method: 'POST', body: { token: token.value, ...form } }))) await enter(error)
 }
 </script>
 

@@ -4,13 +4,11 @@ useHead({
   title: 'a roster for crews that drive, dig and haul',
   meta: [{ name: 'description', content: 'scheduling for trucking, hydrovac and field crews. it checks rest hours, double bookings and shop visits while you move a shift.' }],
 })
-const { has, plans, reload } = useViewer()
+const { has, plans, enter } = useViewer()
 const { busy, error, save } = useSave()
 
 async function openDemo() {
-  if (!await save(() => $fetch('/api/demo', { method: 'POST', body: { timezone: browserTimezone() } }))) return
-  await reload()
-  await navigateTo('/today')
+  if (await save(() => $fetch('/api/demo', { method: 'POST', body: { timezone: browserTimezone() } }))) await enter(error)
 }
 
 const checks = [

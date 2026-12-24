@@ -1,15 +1,13 @@
 <script setup lang="ts">
 definePageMeta({ layout: 'plain' })
 useHead({ title: 'set up a company' })
-const { reload } = useViewer()
+const { enter } = useViewer()
 const form = reactive({ companyName: '', name: '', email: '', password: '' })
 const { busy, error, field, save } = useSave()
 const errorFor = (name: string) => field.value === name ? error.value : ''
 
 async function submit() {
-  if (!await save(() => $fetch('/api/auth/register', { method: 'POST', body: { ...form, timezone: browserTimezone() } }))) return
-  await reload()
-  await navigateTo('/today')
+  if (await save(() => $fetch('/api/auth/register', { method: 'POST', body: { ...form, timezone: browserTimezone() } }))) await enter(error)
 }
 </script>
 

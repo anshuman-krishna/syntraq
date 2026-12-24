@@ -3,7 +3,7 @@ import { oauthProblem } from '#shared/oauth'
 
 definePageMeta({ layout: 'plain' })
 useHead({ title: 'sign in' })
-const { has, reload } = useViewer()
+const { has, enter } = useViewer()
 const route = useRoute()
 
 const form = reactive({ email: '', password: '' })
@@ -12,18 +12,16 @@ const step = ref<'password' | 'code'>(route.query.step === 'code' ? 'code' : 'pa
 const { busy, error, save } = useSave()
 if (route.query.error !== undefined) error.value = oauthProblem(route.query.error)
 
-async function enter() {
-  await reload()
-  // a crafted link could send people elsewhere after signing in
-  await navigateTo(ownPath(route.query.next) ?? '/today')
-}
+// a crafted link could send people elsewhere after signing in
+const goIn = () => enter(error, ownPath(route.query.next) ?? undefined)
+
 async function signIn() {
   const reply = await save(() => $fetch('/api/auth/login', { method: 'POST', body: form }))
   if (reply?.code) step.value = 'code'
-  else if (reply) await enter()
+  else if (reply) await goIn()
 }
 async function sendCode() {
-  if (await save(() => $fetch('/api/auth/code', { method: 'POST', body: { code: code.value } }))) await enter()
+  if (await save(() => $fetch('/api/auth/code', { method: 'POST', body: { code: code.value } }))) await goIn()
 }
 </script>
 

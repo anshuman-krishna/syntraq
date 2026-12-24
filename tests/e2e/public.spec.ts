@@ -39,6 +39,24 @@ test('signing in goes back to the page that was asked for, and signing out ends 
   await expect(page).toHaveURL('/login?next=/fleet')
 })
 
+test('a browser that won\'t keep the cookie is told, not sent in a circle', async ({ page, baseURL }) => {
+  // what a browser does with a cookie meant for https on a page without it
+  await page.route(/\/api\/(auth\/login|demo)$/, async (route) => {
+    const response = await route.fetch({ headers: { ...route.request().headers(), origin: baseURL! } })
+    const { 'set-cookie': _, ...headers } = response.headers()
+    await route.fulfill({ response, headers })
+    await page.context().clearCookies()
+  })
+  await visit(page, '/login')
+  await page.getByLabel('email').fill('dana@harrowcreek.example')
+  await page.getByLabel('password').fill('harrow-creek-demo')
+  await page.getByRole('button', { name: 'sign in', exact: true }).click()
+  await expect(page.getByRole('alert')).toContainText('didn\'t keep the sign-in cookie')
+  await visit(page, '/')
+  await page.getByRole('button', { name: 'open a sample company' }).click()
+  await expect(page.getByRole('alert')).toContainText('didn\'t keep the sign-in cookie')
+})
+
 test('a link can\'t put its own words on the sign-in or account page', async ({ page }) => {
   const lure = encodeURIComponent('your account is locked, call 555 0100')
   await visit(page, `/login?error=${lure}`)
