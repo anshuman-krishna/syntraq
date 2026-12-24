@@ -1,22 +1,35 @@
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { defineConfig, devices } from '@playwright/test'
 
-// e2e harness. run with `npm run test:e2e` (installs browsers once via
-// `npx playwright install chromium`). boots the dev server automatically.
+// drives the production build, on a database made and seeded for this run:
+// npm run build && npm run test:e2e
+const port = process.env.E2E_PORT ?? '4323'
+const baseURL = `http://localhost:${port}`
+
 export default defineConfig({
-  testDir: './tests/e2e',
-  timeout: 30_000,
-  fullyParallel: false,
-  retries: process.env.CI ? 1 : 0,
+  testDir: 'tests/e2e',
+  fullyParallel: true,
+  workers: 3,
+  forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
-  use: {
-    baseURL: 'http://localhost:3000',
-    trace: 'on-first-retry',
-  },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+  use: { baseURL, trace: 'retain-on-failure' },
+  projects: [
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: '**/phone.spec.ts' },
+    { name: 'phone', use: devices['Pixel 7'], testMatch: '**/phone.spec.ts' },
+  ],
   webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:3000',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    // node rather than npm start, which would read a .env with real keys in it
+    command: 'npx tsx server/db/seed.ts && node .output/server/index.mjs',
+    url: `${baseURL}/api/health`,
+    env: {
+      PORT: port,
+      DATABASE_URL: `file:${join(tmpdir(), `syntraq-e2e-${process.pid}.sqlite`)}`,
+      AUTH_SECRET: 'only-used-by-the-end-to-end-tests-0000',
+      NUXT_PUBLIC_APP_URL: baseURL,
+      DEMO_MODE: 'true',
+      // each test says it comes from its own address, so they don't use up each other's limits
+      TRUSTED_PROXIES: '1',
+    },
   },
 })

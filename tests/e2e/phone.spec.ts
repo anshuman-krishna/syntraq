@@ -1,0 +1,76 @@
+import { expect, signIn, test } from './fixtures'
+
+test('a slow connection doesn\'t lose what was typed', async ({ page }) => {
+  const scripts = Promise.withResolvers<null>()
+  await page.route('**/_nuxt/*.js', async (route) => {
+    await scripts.promise
+    await route.continue()
+  })
+  await page.goto('/login', { waitUntil: 'commit' })
+  await page.getByLabel('email').fill('marcus@harrowcreek.example')
+  await page.getByLabel('password').fill('harrow-creek-demo')
+  const button = page.getByRole('button', { name: 'sign in', exact: true })
+  await expect(button).toBeDisabled()
+  scripts.resolve(null)
+  await button.tap()
+  await expect(page).toHaveURL('/today')
+})
+
+test('someone on the crew starts and finishes their shift', async ({ page, browser, baseURL }) => {
+  // the seed gives marcus nothing at weekends, so the office adds a shift that always covers now
+  const office = await browser.newPage()
+  await signIn(office, 'hana')
+  const headers = { origin: baseURL! }
+  const { date } = await (await office.request.get('/api/today')).json() as { date: string }
+  const crew = await office.request.post('/api/crew', { headers, data: { name: 'Marcus, spare', role: 'operator', email: 'marcus@harrowcreek.example', hireDate: '2019-04-08' } })
+  const { id } = await crew.json() as { id: string }
+  await office.request.post('/api/shifts', { headers, data: { employeeId: id, date, startTime: '00:00', endTime: '23:59' } })
+  await office.close()
+
+  await signIn(page, 'marcus')
+  const shift = page.locator('section[aria-labelledby="mine"] li', { hasText: '00:00-23:59' })
+  await shift.getByRole('button', { name: 'start my shift' }).tap()
+  await shift.getByRole('button', { name: 'finish my shift' }).tap()
+  await expect(shift).toHaveCount(0)
+})
+
+test('the crew see the roster but can\'t change it, and only their own problems', async ({ page }) => {
+  await signIn(page, 'marcus')
+  await page.getByRole('link', { name: 'roster', exact: true }).tap()
+  await page.getByRole('button', { name: 'later' }).tap()
+  await expect(page.getByText('next week')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'add shift' })).toHaveCount(0)
+  const flagged = page.locator('.shift[data-level]:visible')
+  await page.getByRole('button', { name: /^Tue/ }).tap()
+  await expect(flagged).toHaveCount(2)
+  await page.getByRole('button', { name: /^Fri/ }).tap()
+  await expect(flagged).toHaveCount(0)
+
+  await page.goto('/settings/team')
+  await expect(page).toHaveURL('/today')
+})
+
+test('a checklist can be put right until it is finished', async ({ page }) => {
+  await signIn(page, 'marcus')
+  await page.getByRole('link', { name: 'checklists', exact: true }).tap()
+  await page.getByRole('listitem').filter({ hasText: 'End of day' }).getByRole('button', { name: 'fill in' }).tap()
+  await page.getByLabel('vehicle').selectOption({ label: 'Hydrovac 11' })
+  await page.getByRole('button', { name: 'start' }).tap()
+  const pass = async (step: string) => {
+    const button = page.getByRole('button', { name: `${step}: pass` })
+    await button.tap()
+    await expect(button).toHaveAttribute('aria-pressed', 'true')
+  }
+  for (const step of ['Debris tank emptied', 'Fuel above half', 'Damage']) await pass(step)
+  const finish = page.getByRole('button', { name: 'finish', exact: true })
+  await expect(finish).toBeDisabled()
+  await pass('Keys back on the board')
+  await expect(finish).toBeEnabled()
+
+  await page.getByRole('button', { name: 'Damage: fail' }).tap()
+  await page.getByLabel('what\'s wrong').fill('scrape on the left rear')
+  await page.getByRole('button', { name: 'save' }).tap()
+  await expect(page.getByText('scrape on the left rear')).toBeVisible()
+  await finish.tap()
+  await expect(page.getByText('1 thing to fix')).toBeVisible()
+})
