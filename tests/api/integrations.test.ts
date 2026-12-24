@@ -8,7 +8,7 @@ import { db } from '../../server/db/client'
 import { apiKeys, apiUsageLogs, webhooks } from '../../server/db/schema'
 import { testWebhook } from '../../server/services/webhooks'
 import { resetLimits } from '../../server/utils/limit'
-import { crewInput, idOf, newCompany, newMember, startServer, vehicleInput, Client } from '../server'
+import { crewInput, idOf, newCompany, newMember, PASSWORD, startServer, vehicleInput, Client } from '../server'
 
 let server: Awaited<ReturnType<typeof startServer>>
 let admin: Client
@@ -183,23 +183,25 @@ describe('rules', () => {
 })
 
 describe('the live connection', () => {
+  const open = async (client: Client) => {
+    const controller = new AbortController()
+    const response = await fetch(`${server.url}/api/live`, { headers: { cookie: `syntraq=${client.cookies.get('syntraq')}` }, signal: controller.signal })
+    const stream = { seen: [] as { type: string, topic?: string, people?: unknown[] }[], ended: false, close: () => controller.abort() }
+    void (async () => {
+      const decoder = new TextDecoder()
+      for await (const chunk of response.body!) {
+        for (const line of decoder.decode(chunk as Uint8Array).split('\n')) if (line.startsWith('data: {')) stream.seen.push(JSON.parse(line.slice(6)))
+      }
+      stream.ended = true
+    })().catch(() => {})
+    await expect.poll(() => stream.seen.length).toBeGreaterThan(0)
+    return stream
+  }
+
   it('carries changes to the same company only, and closes with the tab', async () => {
     const other = await newCompany(server.url, 'Other')
-    const open = async (client: Client) => {
-      const controller = new AbortController()
-      const response = await fetch(`${server.url}/api/live`, { headers: { cookie: `syntraq=${client.cookies.get('syntraq')}` }, signal: controller.signal })
-      const seen: { type: string, topic?: string, people?: unknown[] }[] = []
-      void (async () => {
-        const decoder = new TextDecoder()
-        for await (const chunk of response.body!) {
-          for (const line of decoder.decode(chunk as Uint8Array).split('\n')) if (line.startsWith('data: {')) seen.push(JSON.parse(line.slice(6)))
-        }
-      })().catch(() => {})
-      return { seen, close: () => controller.abort() }
-    }
     const mine = await open(admin)
     const theirs = await open(other.admin)
-    await expect.poll(() => mine.seen.length).toBeGreaterThan(0)
     await admin.post('/api/crew', crewInput('Ana'))
     await expect.poll(() => mine.seen.some(message => message.topic === 'crew')).toBe(true)
     expect(theirs.seen.some(message => message.type === 'changed')).toBe(false)
@@ -210,5 +212,31 @@ describe('the live connection', () => {
     mine.close()
     theirs.close()
     expect(userId).not.toBe(other.userId)
+  })
+
+  // the member has two browsers: the one with the stream, and another one to end it from
+  const endings: [string, (member: Awaited<ReturnType<typeof newMember>>, elsewhere: Client) => Promise<{ status: number }>][] = [
+    ['they sign out', ({ client }) => client.post('/api/auth/logout')],
+    ['that session is ended from another browser', async (_, elsewhere) => {
+      const { body } = await elsewhere.get<{ id: string, current: boolean }[]>('/api/auth/sessions')
+      return elsewhere.delete(`/api/auth/sessions/${body.find(session => !session.current)!.id}`)
+    }],
+    ['the password is changed', (_, elsewhere) => elsewhere.put('/api/auth/password', { password: PASSWORD, next: 'a brand new password' })],
+    ['an admin switches them off', ({ id }) => admin.patch(`/api/team/${id}`, { disabled: true })],
+  ]
+  it.each(endings)('hears nothing more once %s', async (_, end) => {
+    const member = await newMember(server.url, companyId, 'operator')
+    const elsewhere = new Client(server.url)
+    await elsewhere.post('/api/auth/login', { email: member.email, password: PASSWORD })
+    const stream = await open(member.client)
+    const colleague = await open(admin)
+
+    expect((await end(member, elsewhere)).status).toBe(200)
+    await admin.post('/api/messages', { channelId: 'general', content: 'for those still here' })
+    await expect.poll(() => colleague.seen.some(message => message.type === 'message')).toBe(true)
+    await expect.poll(() => stream.ended).toBe(true)
+    expect(stream.seen.some(message => message.type === 'message')).toBe(false)
+    expect(colleague.ended).toBe(false)
+    colleague.close()
   })
 })

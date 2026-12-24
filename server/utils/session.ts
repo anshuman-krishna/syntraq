@@ -3,6 +3,7 @@ import { deleteCookie, getCookie, getRequestHeader, setCookie } from 'h3'
 import { and, desc, eq, gt, lt, ne } from 'drizzle-orm'
 import { db } from '../db/client'
 import { companies, sessions, users } from '../db/schema'
+import { closeStreams } from '../services/live'
 import { newToken, sha256 } from './crypto'
 import { env } from './env'
 import { fail } from './fail'
@@ -47,7 +48,9 @@ export function startSession(event: H3Event, userId: string) {
 export function endSession(event: H3Event) {
   const token = getCookie(event, cookieName())
   if (!token) return
-  db.delete(sessions).where(eq(sessions.id, sha256(token))).run()
+  const id = sha256(token)
+  db.delete(sessions).where(eq(sessions.id, id)).run()
+  closeStreams(stream => stream.sessionId === id)
   deleteCookie(event, cookieName(), cookieOptions())
 }
 
@@ -103,10 +106,12 @@ export function sessionAge(id: string): number {
 export function endSessionById(userId: string, id: string) {
   const { changes } = db.delete(sessions).where(and(eq(sessions.id, id), eq(sessions.userId, userId))).run()
   if (!changes) fail(404, 'that session has already ended')
+  closeStreams(stream => stream.sessionId === id)
 }
 
 export function endOtherSessions(userId: string, keep?: string) {
   db.delete(sessions).where(and(eq(sessions.userId, userId), keep ? ne(sessions.id, keep) : undefined)).run()
+  closeStreams(stream => stream.userId === userId && stream.sessionId !== keep)
 }
 
 export function deleteExpiredSessions() {

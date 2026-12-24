@@ -4,7 +4,9 @@ interface Connection {
   userId: string
   userName: string
   companyId: string
+  sessionId: string
   send: (message: LiveMessage) => void
+  close: () => void
 }
 
 // connections held by this process. running more than one instance would need a shared
@@ -24,6 +26,13 @@ export function broadcast(companyId: string, message: LiveMessage) {
 
 export function connectionsOf(userId: string): number {
   return [...connections].filter(connection => connection.userId === userId).length
+}
+
+// a stream is let in once, when it opens, so whatever ends a session has to end its streams
+export function closeStreams(ended: (connection: Connection) => boolean) {
+  for (const connection of connections) {
+    if (ended(connection)) connection.close()
+  }
 }
 
 export function connect(connection: Connection): () => void {

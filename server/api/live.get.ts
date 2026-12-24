@@ -11,18 +11,20 @@ export default defineRoute({ access: 'user' }, ({ event, user }) => {
   if (connectionsOf(user.id) >= MAX_TABS) fail(429, 'too many open tabs')
   const stream = createEventStream(event)
   setResponseHeader(event, 'X-Accel-Buffering', 'no')
-  const disconnect = connect({
-    userId: user.id, userName: user.name, companyId: user.companyId, send: message => void stream.push(JSON.stringify(message)),
-  })
-  // the stream outlives the request that was authorised, so ask again while it's open
-  const timer = setInterval(() => {
-    if (sessionUser(user.sessionId)) void stream.push({ event: 'ping', data: '' })
-    else void stream.close()
-  }, CHECK_EVERY)
-  stream.onClosed(async () => {
+  const close = () => {
     clearInterval(timer)
     disconnect()
-    await stream.close()
+    void stream.close()
+  }
+  const disconnect = connect({
+    userId: user.id, userName: user.name, companyId: user.companyId, sessionId: user.sessionId, close,
+    send: message => void stream.push(JSON.stringify(message)),
   })
+  // for sessions and demos that run out by themselves. signing out and being switched off close the stream at once
+  const timer = setInterval(() => {
+    if (sessionUser(user.sessionId)) void stream.push({ event: 'ping', data: '' })
+    else close()
+  }, CHECK_EVERY)
+  stream.onClosed(close)
   return stream.send()
 })
