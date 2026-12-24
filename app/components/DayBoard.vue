@@ -141,8 +141,9 @@ const hourLabel = (h: number) => String(h % 24).padStart(2, '0')
             @keydown="onKeydown(item.shift, $event)"
             @click="open(item.shift)"
           >
-            <span class="block truncate" :class="item.id === dragging && 'font-semibold'">{{ timeRange(item.shift) }}</span>
-            <span class="block truncate font-normal text-ink-2">{{ shiftCaption(item.shift, by, names) }}</span>
+            <!-- above the line that marks now, which would otherwise run through the text of whoever just started -->
+            <span class="relative z-[15] block w-fit max-w-full truncate bg-inherit" :class="item.id === dragging && 'font-semibold'">{{ timeRange(item.shift) }}</span>
+            <span class="relative z-[15] block w-fit max-w-full truncate bg-inherit font-normal text-ink-2">{{ shiftCaption(item.shift, by, names) }}</span>
             <span class="sr-only">{{ shiftPlace(item.shift, by, names) }}</span>
             <template v-if="editable">
               <span class="absolute inset-y-0 -left-1 w-2.5 cursor-ew-resize" @pointerdown="onPointerdown(item.shift, $event, 'start')" />
