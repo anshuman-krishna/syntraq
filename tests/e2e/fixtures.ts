@@ -23,8 +23,14 @@ export const test = base.extend<{ quiet: undefined }>({
   }, { auto: true }],
 })
 
+// a page arrives finished, but nothing on it answers until its scripts have taken over
+export async function visit(page: Page, path: string) {
+  await page.goto(path)
+  await page.waitForFunction(() => (window as unknown as { useNuxtApp?: () => { isHydrating: boolean } }).useNuxtApp?.().isHydrating === false)
+}
+
 export async function signIn(page: Page, who: 'dana' | 'hana' | 'marcus', to = '/login') {
-  await page.goto(to)
+  await visit(page, to)
   await page.getByLabel('email').fill(`${who}@harrowcreek.example`)
   await page.getByLabel('password').fill('harrow-creek-demo')
   await page.getByRole('button', { name: 'sign in', exact: true }).click()
@@ -33,7 +39,7 @@ export async function signIn(page: Page, who: 'dana' | 'hana' | 'marcus', to = '
 
 // a company of its own, so tests can move the same shifts without meeting
 export async function openDemo(page: Page) {
-  await page.goto('/')
+  await visit(page, '/')
   await page.getByRole('button', { name: 'open a sample company' }).click()
   await page.waitForURL('**/today')
 }

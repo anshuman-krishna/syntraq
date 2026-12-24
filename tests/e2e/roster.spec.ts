@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { drag, expect, openDemo, test } from './fixtures'
+import { drag, expect, openDemo, test, visit } from './fixtures'
 
 test.beforeEach(async ({ page }) => {
   await openDemo(page)
@@ -20,7 +20,7 @@ test('a shift dragged to another day stays there until it is undone', async ({ p
   await expect(monday).toContainText('08:00-16:30')
   await expect(tuesday).toHaveCount(0)
 
-  await page.reload()
+  await visit(page, '/roster')
   await page.getByRole('button', { name: 'later' }).click()
   await expect(monday).toContainText('Truck 3')
   await drag(page, monday, cell(page, 'Jo Haverkamp', 1))

@@ -1,4 +1,4 @@
-import { expect, signIn, test } from './fixtures'
+import { expect, signIn, test, visit } from './fixtures'
 
 const EVERYONE = ['/today', '/roster', '/crew', '/fleet', '/checklists', '/approvals', '/chat', '/settings/account', '/settings/notifications']
 const PAGES = {
@@ -13,7 +13,7 @@ for (const who of ['marcus', 'hana', 'dana'] as const) {
     await signIn(page, who)
     for (const path of PAGES[who]) {
       const settled = page.waitForResponse(reply => reply.url().includes('/api/') && !reply.url().endsWith('/api/live'))
-      await page.goto(path)
+      await visit(page, path)
       await settled
       await expect(page).toHaveURL(path)
       await expect(page.locator('main h1, main h2').first()).toBeVisible()
@@ -24,13 +24,14 @@ for (const who of ['marcus', 'hana', 'dana'] as const) {
 
 test('a message shows up on the other person\'s screen', async ({ page, browser }) => {
   await signIn(page, 'dana')
-  await page.goto('/chat')
+  await visit(page, '/chat')
   const other = await browser.newPage()
   await signIn(other, 'hana')
-  await other.goto('/chat')
+  await visit(other, '/chat')
   await expect(other.getByText('who has room?')).toBeVisible()
-  await page.getByLabel('message to dispatch').fill('Truck 7 is back from the shop')
+  const text = `Truck 7 is back from the shop, ${Date.now()}`
+  await page.getByLabel('message to dispatch').fill(text)
   await page.keyboard.press('Enter')
-  await expect(other.getByText('Truck 7 is back from the shop')).toBeVisible()
+  await expect(other.getByText(text)).toBeVisible()
   await other.close()
 })

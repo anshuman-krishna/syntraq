@@ -31,3 +31,5 @@ db.sqlite-shm
 
 # testing and validation
 /testing/
+/coverage/
+/test-results/

@@ -1,7 +1,7 @@
-import { expect, openDemo, signIn, test } from './fixtures'
+import { expect, openDemo, signIn, test, visit } from './fixtures'
 
 test('the board on the front page answers for real', async ({ page }) => {
-  await page.goto('/')
+  await visit(page, '/')
   const status = page.getByRole('status').first()
   await expect(status).toContainText('no problems')
   const board = page.locator('[data-board]')
@@ -24,7 +24,7 @@ test('a visitor gets a company of their own to try', async ({ page }) => {
 })
 
 test('signing in goes back to the page that was asked for, and signing out ends it', async ({ page }) => {
-  await page.goto('/fleet')
+  await visit(page, '/fleet')
   await expect(page).toHaveURL('/login?next=/fleet')
   await page.getByLabel('email').fill('dana@harrowcreek.example')
   await page.getByLabel('password').fill('not her password')
@@ -35,12 +35,12 @@ test('signing in goes back to the page that was asked for, and signing out ends 
   await expect(page).toHaveURL('/fleet')
   await page.getByRole('button', { name: 'sign out' }).click()
   await expect(page).toHaveURL('/login')
-  await page.goto('/fleet')
+  await visit(page, '/fleet')
   await expect(page).toHaveURL('/login?next=/fleet')
 })
 
 test('a new company starts with three things to do', async ({ page }) => {
-  await page.goto('/register')
+  await visit(page, '/register')
   await page.getByLabel('company').fill('North Pit Haulage')
   await page.getByLabel('your name').fill('Ines Duarte')
   await page.getByLabel('email').fill('ines@northpit.example')
@@ -59,7 +59,7 @@ test.describe('in alberta', () => {
       headers: { origin: baseURL! },
       data: { companyName: 'Old Yard', name: 'Per Holm', email: 'per@oldyard.example', password: 'ten characters or more', timezone: 'UTC' },
     })
-    await page.goto('/today')
+    await visit(page, '/today')
     const prompt = page.getByText('this company is on UTC and your clock is on America/Edmonton')
     await prompt.getByRole('link', { name: 'set the time zone' }).click()
     await page.getByLabel('time zone').selectOption('America/Edmonton')

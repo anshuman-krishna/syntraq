@@ -10,5 +10,8 @@ export default defineNitroPlugin((nitro) => {
       html[part] = html[part].map(chunk => chunk.replace(/<(script|style|link)(?=[\s>])/g, `<$1 nonce="${nonce}"`))
     }
   })
-  nitro.hooks.hook('beforeResponse', event => removeResponseHeader(event, 'x-powered-by'))
+  // for a live stream this only runs once the tab has gone, long after its headers
+  nitro.hooks.hook('beforeResponse', (event) => {
+    if (!event.node.res.headersSent) removeResponseHeader(event, 'x-powered-by')
+  })
 })

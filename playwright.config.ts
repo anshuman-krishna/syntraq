@@ -6,6 +6,7 @@ import { defineConfig, devices } from '@playwright/test'
 // npm run build && npm run test:e2e
 const port = process.env.E2E_PORT ?? '4323'
 const baseURL = `http://localhost:${port}`
+const serverLog = process.env.E2E_SERVER_LOG = join(tmpdir(), `syntraq-e2e-${port}.log`)
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -13,6 +14,7 @@ export default defineConfig({
   workers: 3,
   forbidOnly: Boolean(process.env.CI),
   reporter: 'list',
+  globalTeardown: './tests/e2e/serverLog.ts',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: '**/phone.spec.ts' },
@@ -20,7 +22,7 @@ export default defineConfig({
   ],
   webServer: {
     // node rather than npm start, which would read a .env with real keys in it
-    command: 'npx tsx server/db/seed.ts && node .output/server/index.mjs',
+    command: `npx tsx server/db/seed.ts && node .output/server/index.mjs 2> "${serverLog}"`,
     url: `${baseURL}/api/health`,
     env: {
       PORT: port,

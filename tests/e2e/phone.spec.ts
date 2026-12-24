@@ -1,4 +1,4 @@
-import { expect, signIn, test } from './fixtures'
+import { expect, signIn, test, visit } from './fixtures'
 
 test('a slow connection doesn\'t lose what was typed', async ({ page }) => {
   const scripts = Promise.withResolvers<null>()
@@ -46,7 +46,7 @@ test('the crew see the roster but can\'t change it, and only their own problems'
   await page.getByRole('button', { name: /^Fri/ }).tap()
   await expect(flagged).toHaveCount(0)
 
-  await page.goto('/settings/team')
+  await visit(page, '/settings/team')
   await expect(page).toHaveURL('/today')
 })
 
