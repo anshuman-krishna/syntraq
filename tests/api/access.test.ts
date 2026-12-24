@@ -1,3 +1,4 @@
+import { request } from 'node:http'
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
 import { can, type Permission, type UserRole } from '../../shared/access'
 import { resetLimits } from '../../server/utils/limit'
@@ -51,6 +52,22 @@ describe('who can call what', () => {
     }
     expect(refused).toEqual(server.routes.filter(needsPermission).filter(route => !can(role, route.access)).map(route => route.file))
     expect(refused.length).toBeGreaterThan(role === 'operator' ? 40 : 15)
+  })
+
+  // only the headers are ever sent, so a route that waited for the body would hang here
+  it('settles the size of a body before reading it, on every route that could get one', async () => {
+    const ask = (route: RouteFile, headers: Record<string, string>) => new Promise<number>((resolve, reject) => {
+      const sent = request(server.url + url(route), { method: route.method, headers: { origin: server.url, ...headers } }, (reply) => {
+        resolve(reply.statusCode!)
+        sent.destroy()
+      })
+      sent.on('error', reject)
+      sent.flushHeaders()
+    })
+    for (const route of server.routes.filter(route => route.method !== 'GET')) {
+      resetLimits()
+      expect([route.file, await ask(route, { 'content-length': '2000000' }), await ask(route, { 'transfer-encoding': 'chunked' })]).toEqual([route.file, 413, 411])
+    }
   })
 
   it('doesn\'t accept a session where an api key is needed', async () => {

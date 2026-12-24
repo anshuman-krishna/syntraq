@@ -25,6 +25,8 @@ interface Route<A extends Access, B, Q, P> {
   params?: P
   // anything that reaches outside the server is off for throwaway demo companies
   notInDemo?: boolean
+  // in bytes, for a route that needs more than the rest
+  maxBody?: number
 }
 
 const MAX_BODY = 256 * 1024
@@ -39,10 +41,11 @@ function parse<S extends ZodType>(schema: S, value: unknown): z.output<S> {
   return fail(400, message, { field })
 }
 
-function checkBodySize(event: H3Event) {
+// a body is held in memory whole, so its size is settled before any of it is read
+function checkBodySize(event: H3Event, max: number) {
   const length = getRequestHeader(event, 'content-length')
   if (length === undefined && getRequestHeader(event, 'transfer-encoding')) fail(411, 'send a content-length')
-  if (Number(length) > MAX_BODY) fail(413, 'that request is too large')
+  if (Number(length) > max) fail(413, 'that request is too large')
 }
 
 export type RouteHandler<R = unknown> = EventHandler<EventHandlerRequest, Promise<Awaited<R>>> & { access: Access }
@@ -57,8 +60,10 @@ export function defineRoute<
   route: Route<A, B, Q, P>,
   handler: (context: { event: H3Event, body: Parsed<B>, query: Parsed<Q>, params: Parsed<P> } & Caller<A>) => R,
 ): RouteHandler<R> {
-  const { access } = route
+  const { access, maxBody = MAX_BODY } = route
   const wrapped = defineEventHandler(async (event): Promise<Awaited<R>> => {
+    // on every route, not only those that say they take a body
+    checkBodySize(event, maxBody)
     let caller: { user: SessionUser | null } | { key: ApiCaller }
     if (typeof access === 'object') {
       caller = { key: await authenticateApiKey(event, access.scope) }
@@ -76,7 +81,6 @@ export function defineRoute<
     const query = route.query ? parse(route.query, getQuery(event)) : undefined
     let body: unknown
     if (route.body) {
-      checkBodySize(event)
       const raw: unknown = await readBody(event).catch(() => fail(400, 'the request body isn\'t valid json'))
       body = parse(route.body, raw ?? {})
     }

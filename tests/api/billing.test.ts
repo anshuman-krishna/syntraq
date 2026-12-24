@@ -45,6 +45,12 @@ it('changes the plan only on a signed event', async () => {
   expect(plan()).toBe('pro')
 })
 
+it('takes events larger than other requests may be, up to a megabyte', async () => {
+  const send = (size: number) => new Client(server.url).post('/api/billing/webhook', 'x'.repeat(size), { origin: 'https://stripe.example' })
+  expect((await send(600_000)).body.message).toBe('bad signature')
+  expect((await send(1_100_000)).status).toBe(413)
+})
+
 it('refuses every event while the webhook secret is missing', async () => {
   process.env.STRIPE_WEBHOOK_SECRET = ''
   expect((await deliver(remote(sub('sub_1')))).status).toBe(503)
