@@ -108,9 +108,10 @@ const open = (shift: Shift) => {
               <span class="block truncate font-normal text-ink-2">{{ shiftCaption(shift, by, names) || '\u00a0' }}</span>
               <span class="sr-only">{{ shiftPlace(shift, by, names) }}</span>
             </button>
+            <!-- out of the way while the pointer is on a shift, which can reach under it -->
             <button
               v-if="editable"
-              class="absolute bottom-0.5 right-0.5 size-5 rounded-sm bg-panel leading-none text-ink-3 opacity-0 hover:text-accent group-hover:opacity-100"
+              class="absolute bottom-0.5 right-0.5 size-5 rounded-sm bg-panel leading-none text-ink-3 opacity-0 hover:text-accent group-hover:opacity-100 group-has-[.shift:hover]:pointer-events-none group-has-[.shift:hover]:opacity-0"
               tabindex="-1"
               :aria-label="`add a shift for ${row.label} on ${formatDay(day)}`"
               @click="emit('add', { date: day, row: row.id })"
