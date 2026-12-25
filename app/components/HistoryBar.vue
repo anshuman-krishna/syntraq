@@ -3,7 +3,8 @@ import { formatDay } from '#shared/time'
 
 const { changes, names } = defineProps<{ changes: RosterChange[], names: BoardNames }>()
 const step = defineModel<number>({ required: true })
-defineEmits<{ close: [] }>()
+// settled is when it comes to rest on a change, stepped to by hand or left there by the playing
+const emit = defineEmits<{ close: [], settled: [] }>()
 
 const playing = ref(false)
 let timer: ReturnType<typeof setInterval> | undefined
@@ -11,15 +12,21 @@ function stop() {
   clearInterval(timer)
   playing.value = false
 }
+function rest(at: number) {
+  stop()
+  step.value = at
+  emit('settled')
+}
 function play() {
-  if (playing.value) return stop()
+  if (playing.value) return rest(step.value)
   if (step.value === changes.length) step.value = 0
   playing.value = true
   // the whole week in about twenty seconds, however many changes there were
   const pace = Math.max(1, Math.ceil(changes.length / 60))
   timer = setInterval(() => {
-    step.value = Math.min(changes.length, step.value + pace)
-    if (step.value === changes.length) stop()
+    const next = Math.min(changes.length, step.value + pace)
+    if (next === changes.length) rest(next)
+    else step.value = next
   }, 350)
 }
 onBeforeUnmount(stop)
@@ -27,7 +34,10 @@ onBeforeUnmount(stop)
 const text = computed(() => {
   const change = changes[step.value - 1]
   if (!change) return 'before the first change'
-  return `${change.userName} ${describeChange(change, names)}, ${formatDay((change.after ?? change.before)!.date)}`
+  const { before, after, userName } = change
+  const what = `${userName} ${describeChange(change, names)}`
+  // a move has said both days already
+  return before && after && before.date !== after.date ? what : `${what}, ${formatDay((after ?? before)!.date)}`
 })
 const when = computed(() => changes[step.value - 1]?.createdAt)
 </script>
@@ -37,7 +47,7 @@ const when = computed(() => changes[step.value - 1]?.createdAt)
     <button class="btn w-16" @click="play">
       {{ playing ? 'stop' : 'play' }}
     </button>
-    <button class="btn px-2.5" :disabled="step === 0" aria-label="one change back" @click="stop(); step--">
+    <button class="btn px-2.5" :disabled="step === 0" aria-label="one change back" @click="rest(step - 1)">
       ‹
     </button>
     <input
@@ -49,8 +59,9 @@ const when = computed(() => changes[step.value - 1]?.createdAt)
       aria-label="change"
       :aria-valuetext="text"
       @pointerdown="stop"
+      @change="rest(($event.target as HTMLInputElement).valueAsNumber)"
     >
-    <button class="btn px-2.5" :disabled="step === changes.length" aria-label="one change on" @click="stop(); step++">
+    <button class="btn px-2.5" :disabled="step === changes.length" aria-label="one change on" @click="rest(step + 1)">
       ›
     </button>
     <span class="font-narrow text-ink-2">{{ step }} of {{ changes.length }}</span>

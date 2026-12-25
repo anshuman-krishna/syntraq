@@ -9,13 +9,10 @@ interface Saved {
   changeId: string
 }
 
-export interface RosterChange {
+export interface RosterChange extends ShiftChange {
   id: string
   shiftId: string
   userName: string
-  action: 'created' | 'updated' | 'deleted'
-  before: Shift | null
-  after: Shift | null
   undone: boolean
   createdAt: string
 }

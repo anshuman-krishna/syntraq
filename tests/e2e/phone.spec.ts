@@ -1,4 +1,4 @@
-import { expect, saysItMayBeOld, signIn, test, visit } from './fixtures'
+import { expect, openDemo, saysItMayBeOld, signIn, test, visit } from './fixtures'
 
 test('a slow connection doesn\'t lose what was typed', async ({ page }) => {
   const scripts = Promise.withResolvers<null>()
@@ -93,4 +93,24 @@ test('a weak signal doesn\'t take a checklist off the screen', async ({ page }) 
   await page.unrouteAll()
   await page.clock.fastForward(5_000)
   await expect(pass).toHaveAttribute('aria-pressed', 'true')
+})
+
+test('the past on a phone shows the day of the change it talks about', async ({ page }) => {
+  await openDemo(page)
+  await page.getByRole('link', { name: 'roster', exact: true }).tap()
+  await page.getByRole('button', { name: 'later' }).tap()
+  await expect(page.getByText('next week')).toBeVisible()
+  await page.getByRole('button', { name: 'history' }).tap()
+  const bar = page.getByRole('region', { name: 'history of this week' })
+  const changed = page.locator('li [data-changed]')
+  await expect(bar).toContainText('rostered Marcus Oyelaran')
+  await expect(changed).toContainText('Marcus Oyelaran')
+  for (let step = 57; step > 50; step--) {
+    await bar.getByRole('button', { name: 'one change back' }).tap()
+    await expect(bar.getByText(`${step} of 58`)).toBeVisible()
+    await expect(changed).toBeInViewport({ ratio: 1 })
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    const [above, shift] = [await bar.boundingBox(), await changed.boundingBox()]
+    expect(shift!.y).toBeGreaterThanOrEqual(above!.y + above!.height)
+  }
 })

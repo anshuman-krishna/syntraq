@@ -125,7 +125,12 @@
   .shift[data-level='block']::after { color: var(--bad); }
   .shift[data-selected] { box-shadow: 0 0 0 2px var(--ink); }
   .shift[data-dragging] { opacity: 0.35; }
-  .shift[data-changed] { box-shadow: 0 0 0 2px var(--accent); }
+  /* scrolled to clear of the history bar above, the column of names beside and a phone's tabs below */
+  .shift[data-changed] { box-shadow: 0 0 0 2px var(--accent); scroll-margin: 92px 8px 16px 168px; }
+}
+
+@media (width < 48rem) {
+  .shift[data-changed] { scroll-margin: 192px 0 72px; }
 }
 
 @media (width < 640px) {

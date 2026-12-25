@@ -90,7 +90,7 @@ test('an open form tells what someone else did to the shift, and keeps what was 
   await form.getByLabel('from').fill('09:00')
 
   expect((await page.request.patch(path, { ...elsewhere, data: { version: 1, startTime: '07:00', vehicleId: null } })).status()).toBe(200)
-  await expect(form.getByRole('status')).toContainText('changed Jo Haverkamp\'s time from 08:00-16:30 to 07:00-16:30')
+  await expect(form.getByRole('status')).toContainText('changed Jo Haverkamp\'s shift from 08:00-16:30 to 07:00-16:30')
   await expect(form.getByRole('status')).toContainText('saving puts it in place of that')
   await expect(form.getByLabel('from')).toHaveValue('09:00')
   await expect(form.getByLabel('vehicle')).toHaveValue('none')
@@ -169,8 +169,54 @@ test('history steps back through the week', async ({ page }) => {
   await page.getByRole('button', { name: 'history' }).click()
   const bar = page.getByRole('region', { name: 'history of this week' })
   await expect(bar.getByText('nothing in it can be changed')).toBeInViewport({ ratio: 1 })
+  // what was wrong at each point is said next to the board, and goes with the change that caused it
+  const problems = page.getByRole('region', { name: 'problems' })
+  const twoAtOnce = problems.getByText('Marcus Oyelaran has two shifts at once')
+  await expect(twoAtOnce).toBeVisible()
   await bar.getByRole('button', { name: 'one change back' }).click()
   await expect(marcus).toHaveCount(1)
+  await expect(twoAtOnce).toHaveCount(0)
+  await expect(bar).toContainText(/moved Ellie Byrne's shift from Sun \d+ \w+ to Sat \d+ \w+, \d+ h ago/)
+  await bar.getByRole('slider').press('Home')
+  await expect(problems).toHaveText('no problems at this point')
+  await expect(page.locator('[data-board] [data-shift]')).toHaveCount(0)
   await bar.getByRole('button', { name: 'back to now' }).click()
   await expect(marcus).toHaveCount(2)
+  await expect(problems.getByRole('heading')).toContainText('this week')
+})
+
+test('the past fills the page the same way the present does', async ({ page }) => {
+  const right = (name: string) => page.locator(name).evaluate(element => Math.round(element.getBoundingClientRect().right))
+  const board = await right('[data-board]')
+  const list = await right('section[aria-label="problems"]')
+  await page.getByRole('button', { name: 'history' }).click()
+  const bar = page.getByRole('region', { name: 'history of this week' })
+  await expect(bar).toBeVisible()
+  expect([await right('[data-board]'), await right('section[aria-label="problems"]')]).toEqual([board, list])
+  await bar.getByRole('slider').press('Home')
+  await expect(page.locator('[data-board] [data-shift]')).toHaveCount(0)
+  expect([await right('[data-board]'), await right('section[aria-label="problems"]')]).toEqual([board, list])
+})
+
+test('a change someone steps to is in sight, with the bar still over the board', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 520 })
+  await page.getByRole('button', { name: 'history' }).click()
+  const bar = page.getByRole('region', { name: 'history of this week' })
+  const changed = page.locator('[data-board] [data-changed]')
+  const seen = async () => {
+    await expect(changed).toBeInViewport({ ratio: 1 })
+    await expect(bar).toBeInViewport({ ratio: 1 })
+    const [above, shift] = [await bar.boundingBox(), await changed.boundingBox()]
+    expect(shift!.y).toBeGreaterThanOrEqual(above!.y + above!.height)
+  }
+  // these are in rows far apart, further than a window this low can show at once
+  for (const step of [58, 10, 57, 1]) {
+    await bar.getByRole('slider').fill(String(step))
+    await expect(bar.getByText(`${step} of 58`)).toBeVisible()
+    await seen()
+  }
+  // the day view goes to the day as well
+  await page.getByRole('button', { name: 'day', exact: true }).click()
+  await bar.getByRole('button', { name: 'one change on' }).click()
+  await seen()
 })

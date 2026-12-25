@@ -82,7 +82,13 @@ const past = computed(() => {
 })
 const base = computed(() => past.value ?? roster.shifts)
 const shown = computed(() => draft.value ? [...base.value.filter(shift => shift.id !== draft.value!.id), draft.value] : base.value)
-const problems = computed(() => past.value || draft.value ? problemsByShift(roster.conflictsIn(shown.value)) : roster.problems)
+// what was wrong in the past that is on the board
+const then = computed(() => past.value && roster.conflictsIn(past.value))
+const problems = computed(() => {
+  if (draft.value) return problemsByShift(roster.conflictsIn(shown.value))
+  return then.value ? problemsByShift(then.value) : roster.problems
+})
+const listed = computed(() => then.value?.filter(conflict => weekStart(conflict.date) === week.value) ?? roster.conflicts)
 const draftProblems = computed(() => draft.value ? conflictsFor(draft.value, base.value, roster.facts) : [])
 
 const matching = computed(() => {
@@ -184,9 +190,19 @@ async function openHistory() {
     const changes = await $fetch<RosterChange[]>('/api/roster/changes', { query: { from: week.value, to: lastDay.value } })
     if (changes.length === 0) return show('nothing has been changed in this week yet')
     history.value = { changes, step: changes.length }
+    await showChange()
   } catch (error) {
     fail(error)
   }
+}
+// a phone and the day view show one day at a time, so they go to the day of the change
+async function showChange() {
+  const change = history.value?.changes[history.value.step - 1]
+  const day = [change?.after, change?.before].find(shift => shift && shift.date >= week.value && shift.date <= lastDay.value)?.date
+  if (day && (view.value === 'day' || !matchMedia('(width >= 48rem)').matches)) date.value = day
+  await nextTick()
+  const shift = [...document.querySelectorAll('[data-changed]')].find(element => element.getClientRects().length)
+  shift?.scrollIntoView({ block: 'nearest', inline: 'nearest' })
 }
 watch(week, () => history.value = null)
 const changedNow = computed(() => history.value?.changes[history.value.step - 1]?.shiftId ?? null)
@@ -305,7 +321,7 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
       <a v-if="may('data:export')" class="btn btn-text ml-auto hidden md:inline-flex" href="/api/export/shifts" download>export csv</a>
     </div>
 
-    <HistoryBar v-if="history" v-model="history.step" :changes="history.changes" :names="roster" class="mb-3" @close="history = null" />
+    <HistoryBar v-if="history" v-model="history.step" :changes="history.changes" :names="roster" class="sticky top-0 z-30 mb-3" @settled="showChange" @close="history = null" />
 
     <LoadState :pending="!roster.loaded" :error="roster.error" @retry="catchUp">
       <EmptyNote v-if="!roster.facts.crew.length" title="there's nobody to roster yet">
@@ -320,13 +336,14 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
         </template>
       </EmptyNote>
 
-      <div v-else class="grid items-start gap-4" :class="editing || roster.conflicts.length ? 'xl:grid-cols-[minmax(0,1fr)_288px] 2xl:grid-cols-[minmax(0,1fr)_320px]' : ''">
+      <!-- in the past the list keeps its place when it is empty, or the board would jump while it plays -->
+      <div v-else class="grid items-start gap-4" :class="editing || listed.length || history ? 'xl:grid-cols-[minmax(0,1fr)_288px] 2xl:grid-cols-[minmax(0,1fr)_320px]' : ''">
         <div class="min-w-0">
           <div class="hidden md:block">
             <WeekBoard v-if="view === 'week'" v-bind="boardProps" :week="week" :today="today" v-on="board" @day="date = $event; view = 'day'" />
             <DayBoard v-else v-bind="boardProps" :date="date" :now="now" v-on="board" />
           </div>
-          <DayList v-model="date" class="md:hidden" :week="week" :shifts="matching" :names="roster" :problems="problems" :today="today" @open="openShift" />
+          <DayList v-model="date" class="md:hidden" :week="week" :shifts="matching" :names="roster" :problems="problems" :today="today" :changed="changedNow" @open="openShift" />
 
           <!-- in sight for as long as a shift is held, however long the board is -->
           <p
@@ -355,7 +372,13 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
           @close="closeEditor"
           @date="go"
         />
-        <ProblemList v-else-if="roster.conflicts.length && !history" :conflicts="roster.conflicts" @open="id => openShift(roster.shifts.find(shift => shift.id === id)!)" />
+        <ProblemList
+          v-else-if="listed.length || history"
+          :conflicts="listed"
+          :past="Boolean(history)"
+          :changed="changedNow"
+          @open="id => openShift(roster.shifts.find(shift => shift.id === id)!)"
+        />
       </div>
     </LoadState>
 

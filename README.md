@@ -63,7 +63,7 @@ the limits are 10 hours off and 60 hours a week until an admin changes them. the
 
 - boards that are open somewhere else follow along. nothing moves while you are holding a shift.
 - if someone changes a shift while you have it open, the form says what they did and keeps what you typed. nothing of theirs is replaced before you have seen it.
-- every change is kept with who made it. "history" steps back through the week.
+- every change is kept with who made it. "history" plays the week back from empty, with what was wrong at each point next to it.
 - ctrl z takes back your own last changes, up to 50, unless someone has touched the shift since.
 - "fill week" copies the week before or a pattern you saved. it adds what fits and lists what it left out.
 - without a connection the page stays as it was, says it may be out of date, and catches up later.
