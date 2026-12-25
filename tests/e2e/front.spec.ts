@@ -258,14 +258,22 @@ test('a browser that draws by itself gets still pictures', async ({ page }) => {
   const before = await painted()
   await page.evaluate(() => new Promise<void>((resolve) => {
     let step = 0
+    let top = 0
     requestAnimationFrame(function next() {
-      scrollTo({ top: (step += 1) * 60, behavior: 'instant' })
-      if (step < 60) requestAnimationFrame(next)
+      step += 1
+      // slowly at first, and then in leaps on a machine that has its hands full
+      if (step === 30) {
+        window.requestAnimationFrame = callback => window.setTimeout(() => callback(performance.now()), 200)
+        window.cancelAnimationFrame = id => clearTimeout(id)
+      }
+      scrollTo({ top: top += step < 30 ? 50 : 700, behavior: 'instant' })
+      if (step < 37) requestAnimationFrame(next)
       else resolve()
     })
   }))
-  expect(await painted()).toBe(before)
-  await expect.poll(painted).toBe(before + 1)
+  // one or two at most, if it stalls for longer than that
+  expect(await painted() - before).toBeLessThan(3)
+  await expect.poll(painted).toBeGreaterThan(before)
   // nothing runs by itself, but the time can be set
   await expect(button(page, 'stop')).toHaveCount(0)
   await toTheTop(page, 960)

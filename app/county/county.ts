@@ -156,6 +156,7 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
   // a picture takes a while here, so it waits until nothing has changed for a moment
   let slow = false
   let soon: ReturnType<typeof setTimeout> | undefined
+  let next = 0
   let quality = 1
   // a still picture may take a moment, but not longer than that
   let most = Infinity
@@ -178,8 +179,12 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
     const same = !again && all === drawn
     if (same && signed === scrollY) return
     clearTimeout(soon)
+    cancelAnimationFrame(next)
     if (!same && !again && slow && !rested) {
-      soon = setTimeout(() => draw(0, false, true), 140)
+      // where frames take longer than that, the news of a scroll comes with the next one
+      soon = setTimeout(() => {
+        next = requestAnimationFrame(() => draw(0, false, true))
+      }, 140)
       signed = -1
       return moved(null, [])
     }
@@ -361,6 +366,7 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
     destroy() {
       ends.abort()
       clearTimeout(soon)
+      cancelAnimationFrame(next)
       cancelAnimationFrame(frame)
       for (const one of [throwing, showing]) one.destroy()
       gl.deleteTexture(shadow)
