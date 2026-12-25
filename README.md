@@ -5,8 +5,10 @@ a roster for crews that drive, dig and haul. move a shift and it tells you what 
 personal project. nuxt, sqlite, one process.
 
 <picture>
+  <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="docs/front-still-dark.webp">
+  <source media="(prefers-reduced-motion: reduce)" srcset="docs/front-still.webp">
   <source media="(prefers-color-scheme: dark)" srcset="docs/front-dark.webp">
-  <img src="docs/front.webp" alt="the front page: a working roster for one tuesday, in front of a card model of the county where the trucks drive what the roster says">
+  <img src="docs/front.webp" alt="the front page: somebody drops a morning shift on a person who is already out, the board says why that doesn't work and puts it back. then it goes through the day, over a card model of the county where the trucks drive what the roster says">
 </picture>
 
 the front page is one tuesday at a made-up company. the board on it is the real one, and the trucks behind it drive what it says. further down it goes through the day: the checklist before anybody leaves, someone who calls in sick, what gets refused, a truck that has to go to the shop, the hours, a webhook.

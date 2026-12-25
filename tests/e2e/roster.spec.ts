@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { addDays, weekStart } from '../../shared/time'
-import { drag, expect, openDemo, test, visit } from './fixtures'
+import { drag, expect, hold, openDemo, test, visit } from './fixtures'
 
 test.beforeEach(async ({ page }) => {
   await openDemo(page)
@@ -38,6 +38,17 @@ test('a drop that would put someone in two places is refused', async ({ page }) 
   await expect(page.getByText('not moved. Priya Raman has two shifts at once')).toBeVisible()
   await expect(cell(page, 'Ray Castellanos', 0).locator('[data-shift]')).toHaveCount(1)
   await expect(cell(page, 'Priya Raman', 0).locator('[data-shift]')).toHaveCount(1)
+})
+
+test('what a move breaks is in sight while the shift is held, on a low window too', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 640 })
+  const says = page.getByRole('status').filter({ hasText: 'Priya Raman has two shifts at once' })
+  await hold(page, cell(page, 'Ray Castellanos', 0).locator('[data-shift]'), cell(page, 'Priya Raman', 0))
+  await expect(says).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(says).toHaveCount(0)
+  await expect(cell(page, 'Ray Castellanos', 0).locator('[data-shift]')).toHaveCount(1)
 })
 
 test('the board works from the keyboard', async ({ page }) => {

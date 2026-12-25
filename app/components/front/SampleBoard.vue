@@ -3,6 +3,7 @@ import { clock } from '~/county/day'
 
 const day = useSampleDay()
 const rows: BoardRow[] = day.crew.map(person => ({ id: person.id, label: person.name, detail: person.role }))
+const says = computed(() => day.refused || day.message?.message)
 const bad = computed(() => day.refused !== '' || day.message?.level === 'block')
 </script>
 
@@ -22,10 +23,14 @@ const bad = computed(() => day.refused !== '' || day.message?.level === 'block')
       @draft="day.onDraft"
       @commit="day.commit"
     />
-    <div class="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-3 py-2">
-      <p class="min-w-0 flex-1 basis-72" role="status" :class="bad ? 'text-bad' : day.message ? 'text-warn' : 'text-ink-2'">
-        <template v-if="day.refused || day.message">
-          {{ day.refused || day.message!.message }}
+    <!-- a row grows while a shift is over it, and the board gets longer than the window. what the move breaks has to stay in sight -->
+    <div
+      class="z-30 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-b-[inherit] border-t border-line bg-panel px-3 py-2"
+      :class="says && 'sticky bottom-0'"
+    >
+      <p class="min-w-0 flex-1 basis-72" role="status" :class="bad ? 'text-bad' : says ? 'text-warn' : 'text-ink-2'">
+        <template v-if="says">
+          {{ says }}
         </template>
         <template v-else>
           no problems.

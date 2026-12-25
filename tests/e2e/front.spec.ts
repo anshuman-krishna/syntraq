@@ -2,7 +2,7 @@ import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { CASES } from '../../app/county/sample'
 import { contrastOf, cutOut } from './contrast'
-import { expect, test, visit } from './fixtures'
+import { expect, hold, test, visit } from './fixtures'
 
 const scene = (page: Page) => page.locator('[data-scene]')
 const sign = (page: Page, truck: string) => page.locator('.sign', { hasText: truck })
@@ -123,6 +123,19 @@ for (const [how, prepare] of [['', async () => {}], [', without webgl too', with
   })
 }
 
+test('what a move breaks is in sight while the shift is held, on a low window too', async ({ page }) => {
+  await page.setViewportSize({ width: page.viewportSize()!.width, height: 640 })
+  await arrive(page)
+  const morning = page.locator('[data-row="ray"] [data-shift]').first()
+  await morning.evaluate(shift => scrollBy({ top: shift.getBoundingClientRect().bottom - innerHeight, behavior: 'instant' }))
+  const says = page.locator('[data-board] + div').getByRole('status').filter({ hasText: 'Priya Raman has two shifts at once' })
+  await hold(page, morning, page.locator('[data-row="priya"] [data-shift]'))
+  await expect(says).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await page.mouse.up()
+  await expect(says).toHaveCount(0)
+})
+
 test('a change that cannot be saved says why, right where it was asked for', async ({ page }) => {
   await arrive(page)
   await goTo(page, 'a truck has to go in')
@@ -179,9 +192,9 @@ test('the clock can be stopped, and set', async ({ page }) => {
   })
   test.skip(await withCounty(page) !== 'live', 'this browser shows still pictures here')
   const time = page.getByLabel('time of day')
-  await time.scrollIntoViewIfNeeded()
-  const before = await time.inputValue()
-  await expect.poll(() => time.inputValue()).not.toBe(before)
+  // with the board above it. further down the page the clock goes by what is being read
+  await time.evaluate(one => scrollBy({ top: Math.max(0, one.getBoundingClientRect().bottom + 12 - innerHeight), behavior: 'instant' }))
+  await expect.poll(async () => Number(await time.inputValue())).toBeGreaterThan(400)
   await button(page, 'stop').click()
   const stopped = await time.inputValue()
   await page.waitForTimeout(600)

@@ -328,7 +328,13 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
           </div>
           <DayList v-model="date" class="md:hidden" :week="week" :shifts="matching" :names="roster" :problems="problems" :today="today" @open="openShift" />
 
-          <p class="mt-2 hidden min-h-5 text-[13px] md:block" :class="draftProblems[0] ? draftProblems[0].level === 'block' ? 'text-bad' : 'text-warn' : 'text-ink-3'" role="status" data-no-print>
+          <!-- in sight for as long as a shift is held, however long the board is -->
+          <p
+            class="hidden min-h-9 py-2 text-[13px] md:block"
+            :class="[draft && 'sticky bottom-0 z-30 bg-paper', draftProblems[0] ? draftProblems[0].level === 'block' ? 'text-bad' : 'text-warn' : 'text-ink-3']"
+            role="status"
+            data-no-print
+          >
             <template v-if="draft">
               {{ draftProblems[0]?.message ?? `${roster.crewById.get(draft.employeeId)?.name}, ${formatDay(draft.date)}, ${timeRange(draft)}` }}
             </template>

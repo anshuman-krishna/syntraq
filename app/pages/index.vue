@@ -206,6 +206,12 @@ h1 { font-size: clamp(36px, 4.7vw, 64px); line-height: 1.02; letter-spacing: -0.
   .words { padding-top: 32px; }
   .view { flex-basis: 40px; }
 }
+/* a laptop shows the whole board without scrolling */
+@media (width >= 900px) and (height < 860px) {
+  .words { padding-top: 12px; }
+  .view { flex-basis: 16px; }
+  h1 { font-size: clamp(36px, 4.7vw, 56px); }
+}
 /* without a county it is a page like any other */
 [data-scene='none'] {
   .first { min-height: 0; padding-bottom: 24px; }

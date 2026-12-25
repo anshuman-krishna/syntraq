@@ -76,11 +76,15 @@ export async function openDemo(page: Page) {
   await page.waitForURL('**/today')
 }
 
-export async function drag(page: Page, from: Locator, to: Locator) {
+// picks a shift up and holds it there
+export async function hold(page: Page, from: Locator, to: Locator) {
   const start = (await from.boundingBox())!
   const end = (await to.boundingBox())!
   await page.mouse.move(start.x + 30, start.y + 10)
   await page.mouse.down()
   await page.mouse.move(end.x + Math.min(end.width / 2, 60), end.y + 14, { steps: 6 })
+}
+export async function drag(page: Page, from: Locator, to: Locator) {
+  await hold(page, from, to)
   await page.mouse.up()
 }
