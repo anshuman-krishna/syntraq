@@ -207,6 +207,11 @@ test('the clock can be stopped, and set', async ({ page }) => {
 })
 
 test('no sign is half behind the words or a sheet', async ({ page }) => {
+  await page.addInitScript(() => {
+    // on a machine that needs half a second for a picture
+    const real = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = callback => real(() => setTimeout(() => callback(performance.now()), scrollY > 0 ? 500 : 0))
+  })
   await withCounty(page)
   const [height, all] = await page.evaluate(() => [innerHeight, document.documentElement.scrollHeight] as const)
   for (let top = 0; top < all - height; top += height / 3) {

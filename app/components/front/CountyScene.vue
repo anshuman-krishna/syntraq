@@ -114,18 +114,25 @@ onMounted(async () => {
   }
 
   // signs are part of the page, so that they are as sharp as the rest of it
+  let places: ReturnType<typeof onScreen>[] = day.fleet.map(() => null)
   function moved(view: { matrix: Float32Array } | null, trucks: readonly (readonly [number, number, number])[]) {
-    if (!view) return signs.value?.forEach(sign => sign.toggleAttribute('data-away', true))
-    trucks.forEach(([x, y, z], index) => {
+    places = trucks.map(([x, y, z]) => view && onScreen(view.matrix, [x, y + 0.8, z], screen))
+    places.forEach((at, index) => {
       const sign = signs.value?.[index]
-      if (!sign) return
-      const at = onScreen(view.matrix, [x, y + 0.8, z], screen)
+      if (at && sign) sign.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`
+    })
+    makeWay()
+  }
+
+  // the page scrolls over a sign long before a slow machine has drawn the next picture
+  function makeWay() {
+    signs.value?.forEach((sign, index) => {
+      const at = places[index]
       const [wide, high] = [sizes[index]! / 2 + 8, 62]
-      const seen = at !== null && at.x > wide && at.x < screen.width - wide && at.y > 60 + high && at.y < screen.height
+      const seen = !!at && at.x > wide && at.x < screen.width - wide && at.y > 60 + high && at.y < screen.height
         && !(at.y < text.bottom - scrollY + high && at.x < text.right + wide)
         && !covers.some(({ top, bottom, left, right }) => at.y > top - scrollY && at.y - high < bottom - scrollY && at.x + wide > left && at.x - wide < right)
       sign.toggleAttribute('data-away', !seen)
-      if (at) sign.style.transform = `translate(${at.x.toFixed(1)}px, ${at.y.toFixed(1)}px)`
     })
   }
 
@@ -165,7 +172,10 @@ onMounted(async () => {
     if (!county) tick(0, true)
     else if (county.still) county.draw()
   }
-  addEventListener('scroll', redraw, { passive: true, signal: ends.signal })
+  addEventListener('scroll', () => {
+    makeWay()
+    redraw()
+  }, { passive: true, signal: ends.signal })
   if (!county) return none()
   measure()
   watch([() => day.trips, () => day.minute, () => day.signs], redraw)
