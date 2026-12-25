@@ -5,11 +5,18 @@ a roster for crews that drive, dig and haul. move a shift and it tells you what 
 personal project. nuxt, sqlite, one process.
 
 <picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/front-dark.webp">
+  <img src="docs/front.webp" alt="the front page: a working roster for one tuesday, in front of a card model of the county where the trucks drive what the roster says">
+</picture>
+
+the front page is one tuesday at a made-up company. the board on it is the real one, and the trucks behind it drive what it says. further down it goes through the day: the checklist before anybody leaves, someone who calls in sick, what gets refused, a truck that has to go to the shop, the hours, a webhook.
+
+<picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/roster-dark.png">
   <img src="docs/roster.png" alt="a week on the roster, with a row for each person, a column for each day and a list of five problems beside it">
 </picture>
 
-that is next week at the sample company. the five problems were left in on purpose.
+that is a week at the sample company, once you are signed in. the five problems were left in on purpose.
 
 ## try it
 
@@ -21,7 +28,7 @@ npm run db:seed
 npm run dev
 ```
 
-open http://localhost:3000. the board on the front page works without signing in. for the rest, the password is `harrow-creek-demo` for all three:
+open http://localhost:3000. everything on the front page works without signing in. for the rest, the password is `harrow-creek-demo` for all three:
 
 | sign in as | role | what that gets you |
 | --- | --- | --- |
@@ -141,6 +148,7 @@ typescript, nuxt 4, drizzle over sqlite, zod for whatever comes in. sessions, tw
 - `server/api/` has one file for each route. each one goes through `defineRoute`, which makes it say who may call it. tests go through those files, so a new route is covered the day it's added: called signed out, as an operator, as a manager, and with ids from another company.
 - `server/services/` does the work and `server/db/` holds the schema and plain sql migrations, which run when the server starts.
 - `app/` is the interface. live updates are server-sent events that say what kind of thing changed, and the page asks for it again.
+- `app/county/` is the model behind the front page: hills cut from sheets of card, five roads, three trucks. a worker builds it when the page opens and plain webgl draws it, with no library and nothing to download. where that would be too slow, or somebody has asked for less motion, it is one still picture for each part of the page. without webgl the page does without.
 
 times are the company's wall clock, so a shift across the night the clocks change is an hour off in the totals.
 
@@ -160,11 +168,11 @@ npm run lint
 npm run typecheck
 npm test
 npm run build
-npx playwright install chromium
+npx playwright install chromium firefox webkit
 npm run test:e2e
 ```
 
-`npm test` runs the real routes against a real database, a fresh one for each file. `test:e2e` drives the production build in a browser and fails if the server logs an error. all of it runs on every push.
+`npm test` runs the real routes against a real database, a fresh one for each file. `test:e2e` drives the production build in chromium, firefox and safari's engine, and in two phones, and fails if the server logs an error. `-- --project firefox` runs one of them. all of it runs on every push.
 
 ## what it doesn't do
 

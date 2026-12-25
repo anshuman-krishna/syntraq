@@ -12,6 +12,16 @@ export default defineNuxtConfig({
     plugins: [tailwindcss()],
   },
 
+  hooks: {
+    // a page would load the front page's worker ahead of time as if it were a script of its own,
+    // and then once more for the worker
+    'build:manifest'(manifest) {
+      for (const item of Object.values(manifest)) {
+        if (item.file.includes('.worker-')) Object.assign(item, { preload: false, prefetch: false })
+      }
+    },
+  },
+
   typescript: {
     strict: true,
     tsConfig: {
