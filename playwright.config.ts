@@ -8,6 +8,12 @@ const port = process.env.E2E_PORT ?? '4323'
 const baseURL = `http://localhost:${port}`
 const serverLog = process.env.E2E_SERVER_LOG = join(tmpdir(), `syntraq-e2e-${port}.log`)
 
+// the county on the front page moves only where there is a graphics chip, otherwise it is still
+// pictures. chrome without a window has to be told to use the one of a mac
+const chip = process.platform === 'darwin' ? { launchOptions: { args: ['--use-angle=metal'] } } : {}
+const viewport = { width: 1440, height: 900 }
+const phones = ['**/phone.spec.ts', '**/front.spec.ts']
+
 export default defineConfig({
   testDir: 'tests/e2e',
   fullyParallel: true,
@@ -17,8 +23,11 @@ export default defineConfig({
   globalTeardown: './tests/e2e/serverLog.ts',
   use: { baseURL, trace: 'retain-on-failure' },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } }, testIgnore: '**/phone.spec.ts' },
-    { name: 'phone', use: devices['Pixel 7'], testMatch: '**/phone.spec.ts' },
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport, ...chip }, testIgnore: '**/phone.spec.ts' },
+    { name: 'firefox', use: { ...devices['Desktop Firefox'], viewport }, testIgnore: '**/phone.spec.ts' },
+    { name: 'safari', use: { ...devices['Desktop Safari'], viewport }, testIgnore: '**/phone.spec.ts' },
+    { name: 'phone', use: { ...devices['Pixel 7'], ...chip }, testMatch: phones },
+    { name: 'iphone', use: devices['iPhone 15'], testMatch: phones },
   ],
   webServer: {
     // node rather than npm start, which would read a .env with real keys in it

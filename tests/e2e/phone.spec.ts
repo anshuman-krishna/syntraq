@@ -17,18 +17,20 @@ test('a slow connection doesn\'t lose what was typed', async ({ page }) => {
 })
 
 test('someone on the crew starts and finishes their shift', async ({ page, browser, baseURL }) => {
-  // the seed gives marcus nothing at weekends, so the office adds a shift that always covers now
+  // the seed gives marcus nothing at weekends, so the office adds a shift that always covers now.
+  // two phones may be at it at once, on one server
+  const [startTime, endTime] = test.info().project.name === 'iphone' ? ['00:01', '23:58'] : ['00:00', '23:59']
   const office = await browser.newPage()
   await signIn(office, 'hana')
   const headers = { origin: baseURL! }
   const { date } = await (await office.request.get('/api/today')).json() as { date: string }
   const crew = await office.request.post('/api/crew', { headers, data: { name: 'Marcus, spare', role: 'operator', email: 'marcus@harrowcreek.example', hireDate: '2019-04-08' } })
   const { id } = await crew.json() as { id: string }
-  await office.request.post('/api/shifts', { headers, data: { employeeId: id, date, startTime: '00:00', endTime: '23:59' } })
+  await office.request.post('/api/shifts', { headers, data: { employeeId: id, date, startTime, endTime } })
   await office.close()
 
   await signIn(page, 'marcus')
-  const shift = page.locator('section[aria-labelledby="mine"] li', { hasText: '00:00-23:59' })
+  const shift = page.locator('section[aria-labelledby="mine"] li', { hasText: `${startTime}-${endTime}` })
   await shift.getByRole('button', { name: 'start my shift' }).tap()
   await shift.getByRole('button', { name: 'finish my shift' }).tap()
   await expect(shift).toHaveCount(0)

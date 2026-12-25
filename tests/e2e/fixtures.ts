@@ -1,25 +1,49 @@
 import { randomInt } from 'node:crypto'
-import { expect, test as base, type Locator, type Page } from '@playwright/test'
+import { expect, test as base, type ConsoleMessage, type Locator, type Page } from '@playwright/test'
 
 export { expect }
+
+// what browsers say about a page that has nothing to do with it
+const NOT_OURS = new RegExp([
+  '^Failed to load resource', // refusals are part of the app
+  'GPU stall due to ReadPixels', // measuring how fast it draws
+  'software WebGL', // drawing without a graphics chip
+  'Failed to create WebGL context', // firefox, which doesn't even try
+  'WebGL context was lost', // which one of the tests does on purpose
+  'classified as a bounce tracker', // firefox, about localhost
+  'scroll-linked positioning effect', // firefox, about the signs over the trucks
+  'not cross-origin isolated because', // safari, about a header nobody here needs
+  'Layout was forced before the page', // firefox, when a test looks at a page this early
+  'establish a connection to the server at \\S+/api/live', // firefox, when a test cuts the line
+  'Refused to apply a stylesheet', // safari, about what playwright does for a screenshot
+  // firefox and safari, when a test leaves a page that is still loading. a script that is really
+  // missing is reported to the server, and serverLog.ts finds it there
+  '(?:Loading failed for the|error loading dynamically imported) module',
+  'Importing a module script failed',
+  'it left with its page',
+].join('|'))
+
+// firefox only says that it was an object, not which one
+const wordsOf = async (message: ConsoleMessage) => message.text().includes('JSHandle@')
+  ? (await Promise.all(message.args().map(one => one.evaluate(String).catch(() => 'it left with its page')))).join(' ')
+  : message.text()
 
 export const test = base.extend<{ quiet: undefined }>({
   // eslint-disable-next-line no-empty-pattern
   extraHTTPHeaders: async ({}, use) => use({ 'x-forwarded-for': `10.${randomInt(256)}.${randomInt(256)}.${randomInt(256)}` }),
 
-  // a script error, a blocked resource or a 500 fails whatever test it happens in.
-  // refusals with a 4xx are part of the app and chrome logs those too.
+  // a script error, a blocked resource or a 500 fails whatever test it happens in
   quiet: [async ({ page }, use) => {
-    const complaints: string[] = []
-    page.on('pageerror', error => complaints.push(error.message))
+    const said: Promise<string>[] = []
+    page.on('pageerror', error => said.push(Promise.resolve(error.message)))
     page.on('console', (message) => {
-      if (['error', 'warning'].includes(message.type()) && !message.text().startsWith('Failed to load resource')) complaints.push(message.text())
+      if (['error', 'warning'].includes(message.type())) said.push(wordsOf(message))
     })
     page.on('response', (response) => {
-      if (response.status() >= 500) complaints.push(`${response.status()} from ${response.url()}`)
+      if (response.status() >= 500) said.push(Promise.resolve(`${response.status()} from ${response.url()}`))
     })
     await use(undefined)
-    expect(complaints).toEqual([])
+    expect((await Promise.all(said)).filter(text => !NOT_OURS.test(text))).toEqual([])
   }, { auto: true }],
 })
 

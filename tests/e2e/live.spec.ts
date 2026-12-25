@@ -34,7 +34,8 @@ for (const [how, answer, wait] of BROKEN) {
     await addShift(page, baseURL!)
     broken = false
     await page.clock.fastForward(wait)
-    await expect(added(page)).toBeVisible()
+    // firefox takes five seconds before it tries again by itself
+    await expect(added(page)).toBeVisible({ timeout: 12_000 })
   })
 }
 
