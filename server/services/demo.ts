@@ -18,7 +18,7 @@ export function createDemo(timezone: string) {
     timezone,
     now: new Date(),
     expiresAt: new Date(Date.now() + LIFETIME_HOURS * 3_600_000),
-    email: person => `${person}.${newId()}@demo.invalid`,
+    domain: `harrowcreek-${newId().slice(0, 8)}.example`,
     passwordHash: null,
   })
 }

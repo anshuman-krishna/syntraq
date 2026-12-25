@@ -14,7 +14,7 @@ seedCompany(db, {
   timezone: process.env.SEED_TIMEZONE || Intl.DateTimeFormat().resolvedOptions().timeZone,
   now: new Date(),
   expiresAt: null,
-  email: person => `${person}@harrowcreek.example`,
+  domain: 'harrowcreek.example',
   passwordHash: await hashPassword(PASSWORD),
 })
 sqlite.close()

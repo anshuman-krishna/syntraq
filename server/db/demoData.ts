@@ -61,7 +61,8 @@ interface Options {
   timezone: string
   now: Date
   expiresAt: Date | null
-  email: (person: string) => string
+  // everybody at the company has an address there, and it can't be anybody's outside of it
+  domain: string
   passwordHash: string | null
 }
 
@@ -70,6 +71,7 @@ export function seedCompany(db: BetterSQLite3Database<typeof schema>, options: O
   const nowMinutes = minutesNowIn(options.timezone, options.now)
   const hoursAgo = (hours: number) => new Date(options.now.getTime() - hours * 3_600_000)
   const companyId = id()
+  const address = (name: string) => `${name.split(' ')[0]!.toLowerCase()}@${options.domain}`
 
   return db.transaction((tx) => {
     tx.insert(schema.companies).values({
@@ -77,19 +79,18 @@ export function seedCompany(db: BetterSQLite3Database<typeof schema>, options: O
     }).run()
     tx.insert(schema.subscriptions).values({ id: id(), companyId, planId: 'pln-002', status: 'active' }).run()
 
-    const person = (name: string, role: 'admin' | 'manager' | 'operator', local: string) => ({
-      id: id(), companyId, name, role, email: options.email(local), passwordHash: options.passwordHash, createdAt: hoursAgo(24 * 400),
+    const person = (name: string, role: 'admin' | 'manager' | 'operator') => ({
+      id: id(), companyId, name, role, email: address(name), passwordHash: options.passwordHash, createdAt: hoursAgo(24 * 400),
     })
-    const dana = person('Dana Whitlock', 'admin', 'dana')
-    const hana = person('Hana Sato', 'manager', 'hana')
-    const marcus = person('Marcus Oyelaran', 'operator', 'marcus')
+    const dana = person('Dana Whitlock', 'admin')
+    const hana = person('Hana Sato', 'manager')
+    const marcus = person('Marcus Oyelaran', 'operator')
     tx.insert(schema.users).values([dana, hana, marcus]).run()
 
-    const accounts: Record<string, string> = { 'Hana Sato': hana.email, 'Marcus Oyelaran': marcus.email }
     const crew = new Map(CREW.map(([name]) => [name, id()]))
     tx.insert(schema.employees).values(CREW.map(([name, role, phone, hireDate]) => ({
       id: crew.get(name)!, companyId, name, role, phone, hireDate,
-      email: accounts[name] ?? `${name.split(' ')[0]!.toLowerCase()}@harrowcreek.example`, status: 'active' as const,
+      email: address(name), status: 'active' as const,
     }))).run()
 
     const vehicle = new Map(VEHICLES.map(([name]) => [name, id()]))

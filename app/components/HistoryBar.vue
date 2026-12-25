@@ -27,10 +27,9 @@ onBeforeUnmount(stop)
 const text = computed(() => {
   const change = changes[step.value - 1]
   if (!change) return 'before the first change'
-  return `${change.userName} ${describeChange(change, names)}`
+  return `${change.userName} ${describeChange(change, names)}, ${formatDay((change.after ?? change.before)!.date)}`
 })
 const when = computed(() => changes[step.value - 1]?.createdAt)
-const shift = computed(() => changes[step.value - 1]?.after ?? changes[step.value - 1]?.before)
 </script>
 
 <template>
@@ -59,9 +58,7 @@ const shift = computed(() => changes[step.value - 1]?.after ?? changes[step.valu
       back to now
     </button>
     <p class="basis-full">
-      {{ text }}<template v-if="shift">
-        , {{ formatDay(shift.date) }}
-      </template><span v-if="when" class="note">, {{ ago(when) }}</span>
+      {{ text }}<span v-if="when" class="note">, {{ ago(when) }}</span>
     </p>
   </section>
 </template>

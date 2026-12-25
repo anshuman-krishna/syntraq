@@ -330,7 +330,7 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
 
           <!-- in sight for as long as a shift is held, however long the board is -->
           <p
-            class="hidden min-h-9 py-2 text-[13px] md:block"
+            class="hidden min-h-7 py-1 text-[13px] md:block"
             :class="[draft && 'sticky bottom-0 z-30 bg-paper', draftProblems[0] ? draftProblems[0].level === 'block' ? 'text-bad' : 'text-warn' : 'text-ink-3']"
             role="status"
             data-no-print

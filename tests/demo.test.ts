@@ -14,7 +14,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-const options = (now: Date) => ({ timezone: 'America/Edmonton', now, expiresAt: null, passwordHash: null, email: (person: string) => `${person}.${now.getTime()}@demo.invalid` })
+const options = (now: Date) => ({ timezone: 'America/Edmonton', now, expiresAt: null, passwordHash: null, domain: `made-${now.getTime()}.example` })
 
 describe('the sample company', () => {
   // whatever day it's opened, the visitor should find the same five problems
