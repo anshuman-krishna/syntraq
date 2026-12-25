@@ -57,8 +57,9 @@ const when = computed(() => changes[step.value - 1]?.createdAt)
     <button class="btn" @click="$emit('close')">
       back to now
     </button>
-    <p class="basis-full">
-      {{ text }}<span v-if="when" class="note">, {{ ago(when) }}</span>
+    <p class="flex basis-full flex-wrap justify-between gap-x-6">
+      <span>{{ text }}<span v-if="when" class="note">, {{ ago(when) }}</span></span>
+      <span class="note">this is the past, nothing in it can be changed</span>
     </p>
   </section>
 </template>

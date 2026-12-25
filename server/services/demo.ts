@@ -6,8 +6,10 @@ import { newId } from '../utils/crypto'
 import { env } from '../utils/env'
 import { fail } from '../utils/fail'
 
-const LIFETIME_HOURS = 24
-const MAX_AT_ONCE = 200
+export const LIFETIME_HOURS = 24
+// more than one address can make in that time, so nobody can fill it for everybody else.
+// a copy takes about 100 kB
+export const MAX_AT_ONCE = 500
 
 // a private copy of the sample company, so visitors can't see or break each other's
 export function createDemo(timezone: string) {

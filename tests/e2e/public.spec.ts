@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import { expect, openDemo, signIn, test, visit } from './fixtures'
 
 test('the board on the front page answers for real', async ({ page }) => {
@@ -104,7 +105,7 @@ test('a new company starts with three things to do', async ({ page }) => {
   await visit(page, '/register')
   await page.getByLabel('company').fill('North Pit Haulage')
   await page.getByLabel('your name').fill('Ines Duarte')
-  await page.getByLabel('email').fill(`ines-${Date.now()}@northpit.example`)
+  await page.getByLabel('email').fill(`ines-${randomUUID()}@northpit.example`)
   await page.getByLabel('password').fill('ten characters or more')
   await page.getByRole('button', { name: 'create the company' }).click()
   await expect(page.getByRole('heading', { name: 'three things and you can roster' })).toBeVisible()
@@ -118,7 +119,7 @@ test.describe('in alberta', () => {
   test('a company still on utc is asked for its time zone', async ({ page, baseURL }) => {
     await page.request.post('/api/auth/register', {
       headers: { origin: baseURL! },
-      data: { companyName: 'Old Yard', name: 'Per Holm', email: `per-${Date.now()}@oldyard.example`, password: 'ten characters or more', timezone: 'UTC' },
+      data: { companyName: 'Old Yard', name: 'Per Holm', email: `per-${randomUUID()}@oldyard.example`, password: 'ten characters or more', timezone: 'UTC' },
     })
     await visit(page, '/today')
     const prompt = page.getByText('this company is on UTC and your clock is on America/Edmonton')

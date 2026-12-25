@@ -168,6 +168,7 @@ test('history steps back through the week', async ({ page }) => {
   await expect(marcus).toHaveCount(2)
   await page.getByRole('button', { name: 'history' }).click()
   const bar = page.getByRole('region', { name: 'history of this week' })
+  await expect(bar.getByText('nothing in it can be changed')).toBeInViewport({ ratio: 1 })
   await bar.getByRole('button', { name: 'one change back' }).click()
   await expect(marcus).toHaveCount(1)
   await bar.getByRole('button', { name: 'back to now' }).click()

@@ -27,7 +27,7 @@ export const LIMITS = {
   badKey: { max: 30, seconds: 60 },
   outbound: { max: 20, seconds: 60 },
   assistant: { max: 30, seconds: 60 * 60 },
-  demo: { max: 5, seconds: 60 * 60 },
+  demo: { max: 20, seconds: 60 * 60 },
   clientError: { max: 20, seconds: 60 },
 } as const satisfies Record<string, Limit>
 

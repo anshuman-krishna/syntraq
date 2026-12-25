@@ -338,9 +338,7 @@ const weekLabel = computed(() => ({ '-1': 'last week', '0': 'this week', '1': 'n
             <template v-if="draft">
               {{ draftProblems[0]?.message ?? `${roster.crewById.get(draft.employeeId)?.name}, ${formatDay(draft.date)}, ${timeRange(draft)}` }}
             </template>
-            <template v-else-if="history">
-              looking at the past. nothing can be changed here
-            </template>
+            <span v-else-if="history" class="sr-only">looking at the past. nothing in it can be changed</span>
             <template v-else-if="editable">
               <span class="hidden pointer-coarse:inline">hold a shift to pick it up.</span>
               <span class="pointer-coarse:hidden">drag a shift, or focus one and hold alt with the arrow keys.</span>{{ view === 'day' ? ' alt and shift changes when it ends.' : '' }} n adds one, ctrl z takes the last change back

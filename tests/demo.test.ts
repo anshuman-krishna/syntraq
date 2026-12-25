@@ -4,7 +4,8 @@ import { db, sqlite } from '../server/db/client'
 import { PLANTED, seedCompany } from '../server/db/demoData'
 import { companies, shiftChanges, shifts, users } from '../server/db/schema'
 import { cleanUp } from '../server/services/cleanup'
-import { createDemo } from '../server/services/demo'
+import { createDemo, LIFETIME_HOURS, MAX_AT_ONCE } from '../server/services/demo'
+import { LIMITS } from '../server/utils/limit'
 import { loadRoster } from '../server/services/roster'
 import { findConflicts, type Shift } from '../shared/roster'
 import { addDays, todayIn, weekStart } from '../shared/time'
@@ -46,6 +47,10 @@ describe('the sample company', () => {
 describe('demo mode', () => {
   it('is off unless asked for', () => {
     expect(() => createDemo('UTC')).toThrow('no demo')
+  })
+
+  it('has room for more copies than one address can make', () => {
+    expect(LIMITS.demo.max * LIFETIME_HOURS * 3600 / LIMITS.demo.seconds).toBeLessThan(MAX_AT_ONCE)
   })
 
   it('gives each visitor their own company and clears it away after a day', () => {
