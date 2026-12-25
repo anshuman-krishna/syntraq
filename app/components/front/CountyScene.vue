@@ -38,6 +38,8 @@ onMounted(async () => {
   let story = 0
   let exact: number = day.minute
   let fresh = true
+  // the last stop that set the clock
+  let stop = 0
   // how far down the page was when somebody took hold of the clock. it is theirs until the page
   // is scrolled on
   let held: number | null = null
@@ -72,12 +74,16 @@ onMounted(async () => {
     }
     if (held !== null && Math.abs(scrollY - held) > 60) held = null
     const goal = held === null ? minuteAt(scrollY, innerHeight, boxes, minutes) : null
-    if (goal === null) {
+    const here = Math.round(story)
+    if (still) {
+      if (held === null && here !== stop) exact = minutes[here]!
+    }
+    else if (goal === null) {
       if (day.playing) exact += seconds * PACE
       if (exact >= day.to) exact = day.from
     }
-    else if (still) exact = minutes[Math.round(story)]!
     else exact += clamp(goal - exact, seconds * 700)
+    stop = here
     if (Math.round(exact) !== day.minute) day.minute = Math.round(exact)
   }
 
@@ -95,7 +101,9 @@ onMounted(async () => {
       return { ...truck, out: goal.at !== 'yard', bad: day.signs[index]!.level === 'block' }
     })
     fresh = false
-    const left = Math.max(0, text.bottom - scrollY)
+    // still pictures don't follow every line, only every third of the words
+    const step = still ? Math.max(1, text.bottom / 3) : 0.01
+    const left = Math.ceil(Math.max(0, text.bottom - scrollY) / step) * step
     const narrow = screen.width < 720
     return {
       minute: exact,
@@ -106,11 +114,12 @@ onMounted(async () => {
   }
 
   // signs are part of the page, so that they are as sharp as the rest of it
-  function moved({ matrix }: { matrix: Float32Array }, trucks: readonly (readonly [number, number, number])[]) {
+  function moved(view: { matrix: Float32Array } | null, trucks: readonly (readonly [number, number, number])[]) {
+    if (!view) return signs.value?.forEach(sign => sign.toggleAttribute('data-away', true))
     trucks.forEach(([x, y, z], index) => {
       const sign = signs.value?.[index]
       if (!sign) return
-      const at = onScreen(matrix, [x, y + 0.8, z], screen)
+      const at = onScreen(view.matrix, [x, y + 0.8, z], screen)
       const [wide, high] = [sizes[index]! / 2 + 8, 62]
       const seen = at !== null && at.x > wide && at.x < screen.width - wide && at.y > 60 + high && at.y < screen.height
         && !(at.y < text.bottom - scrollY + high && at.x < text.right + wide)
@@ -121,13 +130,14 @@ onMounted(async () => {
   }
 
   function none() {
-    ends.abort()
-    watcher.disconnect()
     county?.destroy()
     county = null
     ready.value = false
     day.scene = 'none'
     day.playing = false
+    // the day goes by as the page is read, whether anybody can see it or not
+    measure()
+    tick(0, true)
   }
   // a phone short of memory takes the drawing away
   canvas.value!.addEventListener('webglcontextlost', none, { signal: ends.signal })
@@ -149,15 +159,16 @@ onMounted(async () => {
     // the page is fine without it
     if (!ends.signal.aborted) reportError(cause)
   }
+  if (ends.signal.aborted) return
+  for (const one of [document.body, canvas.value!, ...over]) watcher.observe(one)
+  function redraw() {
+    if (!county) tick(0, true)
+    else if (county.still) county.draw()
+  }
+  addEventListener('scroll', redraw, { passive: true, signal: ends.signal })
   if (!county) return none()
   measure()
-  for (const one of [document.body, canvas.value!, ...over]) watcher.observe(one)
-  addEventListener('scroll', () => {
-    if (county?.still) county.draw()
-  }, { passive: true, signal: ends.signal })
-  watch([() => day.trips, () => day.minute, () => day.signs], () => {
-    if (county?.still) county.draw()
-  })
+  watch([() => day.trips, () => day.minute, () => day.signs], redraw)
   day.scene = county.still ? 'still' : 'live'
   day.playing = !county.still
   ready.value = true
@@ -178,6 +189,10 @@ onMounted(async () => {
 .county { position: sticky; top: 0; z-index: 0; height: 100lvh; margin-bottom: -100lvh; overflow: clip; pointer-events: none; }
 canvas { display: block; width: 100%; height: 100%; opacity: 0; transition: opacity 0.9s; }
 [data-ready] canvas { opacity: 1; }
+/* chrome without a graphics chip doesn't draw what is behind the board. but it takes the picture to
+   be the other way up, and so cuts the hole somewhere else. it leaves things in perspective alone,
+   and this one changes nothing */
+[data-scene='still'] canvas { transform: perspective(1px) translateZ(0); }
 .sign { position: absolute; left: 0; top: 0; width: 0; opacity: 0; transition: opacity 0.2s; }
 [data-ready] .sign { opacity: 1; }
 .sign[data-away], .sign[data-empty] { opacity: 0; }

@@ -5,6 +5,48 @@ export interface Worst {
   ratio: number
 }
 
+type Edges = readonly [left: number, top: number, right: number, bottom: number]
+
+// how much of the picture behind the page is different when nothing lies on it, apart from the
+// places that were covered. only for pictures that stand still
+export async function cutOut(page: Page): Promise<number> {
+  const covered = await page.evaluate(() => [...document.querySelectorAll('.panel, header, [data-words], .plate')].map((one): Edges => {
+    const { left, top, right, bottom } = one.getBoundingClientRect()
+    return [left - 3, top - 3, right + 3, bottom + 20]
+  }))
+  const hide = (hidden: boolean) => page.evaluate((hidden) => {
+    for (const { style } of document.querySelectorAll<HTMLElement>('main *, [data-stop], [data-stop] *, .sign')) style.visibility = hidden ? 'hidden' : ''
+  }, hidden)
+  const take = async () => (await page.screenshot({ type: 'png', caret: 'initial' })).toString('base64')
+  const before = await take()
+  await hide(true)
+  await page.waitForTimeout(100)
+  const after = await take()
+  await hide(false)
+  return page.evaluate(async ([pictures, covered]) => {
+    const [one, other] = await Promise.all(pictures.map(async (picture) => {
+      const image = new Image()
+      image.src = `data:image/png;base64,${picture}`
+      await image.decode()
+      // in css pixels, which is fine enough for this
+      const canvas = Object.assign(document.createElement('canvas'), { width: innerWidth, height: innerHeight })
+      const pen = canvas.getContext('2d', { willReadFrequently: true })!
+      pen.drawImage(image, 0, 0, innerWidth, innerHeight)
+      return pen.getImageData(0, 0, innerWidth, innerHeight).data
+    })) as [Uint8ClampedArray, Uint8ClampedArray]
+    let [seen, different] = [0, 0]
+    for (let y = 1; y < innerHeight; y += 2) {
+      for (let x = 1; x < innerWidth; x += 2) {
+        if (covered.some(([left, top, right, bottom]) => x >= left && x <= right && y >= top && y <= bottom)) continue
+        const at = (y * innerWidth + x) * 4
+        seen += 1
+        if ([0, 1, 2, 3].reduce((sum, part) => sum + Math.abs(one[at + part]! - other[at + part]!), 0) > 24) different += 1
+      }
+    }
+    return different / Math.max(1, seen)
+  }, [[before, after], covered] as const)
+}
+
 // how well words stand out from whatever is behind them, a drawing for instance. axe only knows
 // about colours in the stylesheet, so this takes a picture without the words and measures there.
 export async function contrastOf(page: Page, selector: string): Promise<Worst[]> {

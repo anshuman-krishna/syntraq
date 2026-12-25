@@ -2,7 +2,7 @@ import type { Built } from './build.worker'
 import { program, SMALL, timeOf } from './gl'
 import { EDGE, WATER } from './land'
 import { POINT_BYTES, STUFF, type Mesh, type Point } from './model'
-import { poseOn, ROUTES } from './routes'
+import { poseOn, ROUTES, type Pose } from './routes'
 import { FRAGMENT, SHADOW_FRAGMENT, SHADOW_VERTEX, VERTEX } from './shaders'
 import { lightMatrix, matrixOf, type Screen, type Shot, type View } from './view'
 
@@ -27,7 +27,7 @@ export interface County {
   // one picture for each part of the page, and nothing in between
   readonly still: boolean
   fit(screen: Screen): void
-  // something changed. only needed while the pictures are still
+  // something may have changed. only needed while the pictures are still
   draw(): void
   // from here on the pictures are still
   rest(): void
@@ -62,7 +62,8 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
   calm: boolean
   // asked before every picture, with the seconds since the one before
   tick: (seconds: number, still: boolean) => Moment
-  moved: (view: View, trucks: readonly Point[]) => void
+  // where the trucks are now, or null while the next picture isn't there yet
+  moved: (view: View | null, trucks: readonly Point[]) => void
   // the device can't keep up, from here on the pictures are still
   tired: () => void
 }): Promise<County | null> {
@@ -123,7 +124,7 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
   const fleet = [hydrovac, hydrovac, hauler] as const
   gl.bindVertexArray(null)
 
-  const dots = small ? 1536 : 3072
+  const dots = small || !quick ? 1536 : 3072
   const shadow = gl.createTexture()
   gl.bindTexture(gl.TEXTURE_2D, shadow)
   gl.texStorage2D(gl.TEXTURE_2D, 1, gl.DEPTH_COMPONENT24, dots, dots)
@@ -148,9 +149,13 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
   let night = isNight() ? 1 : 0
 
   let screen: Screen | null = null
-  // what the shadows and the whole picture were last drawn for
+  // what the shadows, the whole picture and the signs on it were last drawn for
   let shaded = ''
   let drawn = ''
+  let signed = -1
+  // a picture takes a while here, so it waits until nothing has changed for a moment
+  let slow = false
+  let soon: ReturnType<typeof setTimeout> | undefined
   let quality = 1
   // a still picture may take a moment, but not longer than that
   let most = Infinity
@@ -164,18 +169,30 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
   let turned = 0
 
   const mix = (a: number, b: number, t: number) => a + (b - a) * t
-  function draw(seconds: number, again = seconds === 0): void {
+  function draw(seconds: number, again = seconds === 0, rested = false): void {
     if (!screen) return
     const { minute, trucks, shot, veil } = tick(seconds, still)
     if (trucks.some(({ out }) => out)) turned = (turned + seconds * 6.4) % (2 * Math.PI)
-    // nothing moves: nobody is out, the clock is stopped and the page stays where it is
-    const all = [scrollY, minute, turned, night, ...lean, ...shot.eye, ...shot.look, ...shot.goal, shot.spread, ...veil, ...trucks.flatMap(({ far, home, out, bad }) => [far, home, +out, +bad])].join()
-    if (!again && all === drawn) return
+    // nothing moves when nobody is out, the clock is stopped and the page stays where it is
+    const all = [minute, turned, night, ...lean, ...shot.eye, ...shot.look, ...shot.goal, shot.spread, ...veil, ...trucks.flatMap(({ far, home, out, bad }) => [far, home, +out, +bad])].join()
+    const same = !again && all === drawn
+    if (same && signed === scrollY) return
+    clearTimeout(soon)
+    if (!same && !again && slow && !rested) {
+      soon = setTimeout(() => draw(0, false, true), 140)
+      signed = -1
+      return moved(null, [])
+    }
     drawn = all
+    signed = scrollY
     const poses = trucks.map((truck, index) => poseOn(ROUTES[index]!, truck.far, truck.home))
     const eye: Point = [shot.eye[0] + lean[0]!, shot.eye[1] + lean[1]!, shot.eye[2]]
     const view: View = { ...shot, eye, matrix: matrixOf({ ...shot, eye }, screen) }
+    if (!same) paint({ minute, trucks, shot, veil }, view, poses)
+    moved(view, poses.map(({ at }) => at))
+  }
 
+  function paint({ minute, trucks, shot, veil }: Moment, { eye, matrix }: View, poses: readonly Pose[]): void {
     // a lamp on an arm goes around the table from one end of the day to the other
     const t = Math.min(1, Math.max(0, (minute - 300) / 1140))
     const round = mix(mix(1.25, -1.2, t), 0.75, night)
@@ -223,7 +240,7 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT)
     showing.use()
     const part = (day: readonly number[], dusk: readonly number[]) => day.map((value, index) => mix(value, dusk[index]!, night)) as Colour
-    gl.uniformMatrix4fv(showing.at('uView'), false, view.matrix)
+    gl.uniformMatrix4fv(showing.at('uView'), false, matrix)
     gl.uniformMatrix4fv(showing.at('uLight'), false, light)
     gl.uniform1i(showing.at('uShadow'), 0)
     gl.bindTexture(gl.TEXTURE_2D, shadow)
@@ -254,7 +271,6 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
     gl.bindVertexArray(river.array)
     gl.drawElements(gl.TRIANGLES, river.count, gl.UNSIGNED_INT, 0)
     gl.bindVertexArray(null)
-    moved(view, poses.map(({ at }) => at))
   }
 
   function step(now: number): void {
@@ -263,11 +279,15 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
     // sixty pictures a second are plenty for a truck
     if (took < 11) return
     last = now
-    late = took > 34 ? late + (took > 100 ? 3 : 1) : Math.max(0, late - 0.5)
+    // a phone that saves its battery draws thirty times a second, and that isn't late
+    late = took > 42 ? late + (took > 100 ? 3 : 1) : Math.max(0, late - 0.5)
     early = took < 22 ? early + 1 : 0
     // fewer dots first. if that doesn't help for a while either, the pictures stop moving
     if (late > (quality < 0.5 ? 45 : 8)) {
-      if (quality < 0.5) return rest()
+      if (quality < 0.5) {
+        slow = true
+        return rest()
+      }
       late = 0
       quality *= 0.75
       size()
@@ -326,7 +346,8 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
       screen = to
       if (first) {
         const took = timeOf(gl, () => draw(0))
-        if (!quick || took > 12) {
+        slow = !quick || took > 12
+        if (slow) {
           still = true
           most = SMALL * 300 / took
         }
@@ -335,10 +356,11 @@ export async function createCounty(canvas: HTMLCanvasElement, { calm, tick, move
       draw(0)
       if (first && !still) frame = requestAnimationFrame(step)
     },
-    draw: () => draw(0),
+    draw: () => draw(0, false),
     rest,
     destroy() {
       ends.abort()
+      clearTimeout(soon)
       cancelAnimationFrame(frame)
       for (const one of [throwing, showing]) one.destroy()
       gl.deleteTexture(shadow)

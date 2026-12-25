@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { Page } from '@playwright/test'
 import { CASES } from '../../app/county/sample'
-import { contrastOf } from './contrast'
+import { contrastOf, cutOut } from './contrast'
 import { expect, test, visit } from './fixtures'
 
 const scene = (page: Page) => page.locator('[data-scene]')
@@ -15,6 +15,9 @@ async function arrive(page: Page) {
   await expect(scene(page)).not.toHaveAttribute('data-scene', 'waiting', { timeout: 20_000 })
   return await scene(page).getAttribute('data-scene')
 }
+const withoutWebgl = (page: Page) => page.addInitScript(() => {
+  Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null })
+})
 async function withCounty(page: Page) {
   const shown = await arrive(page)
   test.skip(shown === 'none', 'this browser has no webgl here')
@@ -67,7 +70,7 @@ test('the trucks go by what is on the board', async ({ page }) => {
   await expect(sick.getByRole('listitem')).toHaveCount(2)
   await toTheTop(page, 540)
   await expect(sign(page, 'Hydrovac 12')).not.toHaveAttribute('data-level')
-  await expect(page.locator('[data-row="nadia"] [data-shift]')).toContainText('08:00-16:00')
+  await expect(page.locator('[data-row="nadia"] [data-shift]')).toContainText('08:00-15:00')
 
   await goTo(page, 'Priya calls in sick')
   await button(page, 'undo').click()
@@ -95,17 +98,52 @@ test('every check can be tried on the truck at the trench', async ({ page }) => 
   await expect(page.getByRole('status').first()).toContainText('no problems')
 })
 
-test('a truck that goes to the shop is missed by whoever was going to drive it', async ({ page }) => {
+for (const [how, prepare] of [['', async () => {}], [', without webgl too', withoutWebgl]] as const) {
+  test(`every section goes on from the ones before it${how}`, async ({ page }) => {
+    await prepare(page)
+    await arrive(page)
+    await goTo(page, 'Priya calls in sick')
+    await button(page, 'give it to Nadia').click()
+    await button(page, 'let her start at 08:00').click()
+
+    await goTo(page, 'a truck has to go in')
+    const shop = section(page, 'a truck has to go in')
+    await button(page, 'book Hydrovac 12 in').click()
+    await expect(shop.getByRole('status')).toContainText('Hydrovac 12 is in the shop for a repair on Tue 10 Mar, and Ray is on it from 16:00')
+    await button(page, 'give Ray Truck 7').click()
+    await expect(shop.getByRole('status')).toContainText('no problems')
+    await expect(page.locator('[data-row="ray"] [data-shift]').last()).toContainText('Truck 7')
+
+    // it is six in the evening there
+    await goTo(page, 'what payroll asks for')
+    await expect(page.getByRole('row', { name: 'Nadia' })).toHaveText(/7\s*7\s*$/)
+    await expect(page.getByRole('row', { name: 'Ray' })).toHaveText(/13\s*8\s*$/)
+    // and other software would hear of it
+    await expect(page.getByLabel('a webhook')).toContainText('"vehicleId": "t7"')
+  })
+}
+
+test('a change that cannot be saved says why, right where it was asked for', async ({ page }) => {
   await arrive(page)
   await goTo(page, 'a truck has to go in')
   const shop = section(page, 'a truck has to go in')
   await button(page, 'book Hydrovac 12 in').click()
-  await expect(shop.getByRole('status')).toContainText('Hydrovac 12 is in the shop for a repair on Tue 10 Mar, and Ray is on it from 16:00')
+  await expect(button(page, 'give Ray Truck 7')).toBeVisible()
+  // somebody else drives truck 7 in the evening
+  await page.locator('[data-row="ray"] [data-shift="d"]').focus()
+  await page.keyboard.down('Alt')
+  for (let step = 0; step < 48; step += 1) await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('ArrowDown')
+  await page.keyboard.up('Alt')
+  await expect(page.locator('[data-row="nadia"] [data-shift]')).toContainText('17:')
+
+  await goTo(page, 'a truck has to go in')
   await button(page, 'give Ray Truck 7').click()
-  await expect(shop.getByRole('status')).toContainText('no problems')
-  await expect(page.locator('[data-row="ray"] [data-shift]').last()).toContainText('Truck 7')
-  // and other software would hear of it
-  await expect(page.getByLabel('a webhook')).toContainText('"vehicleId": "t7"')
+  await expect(shop.getByRole('status')).toContainText('not saved. ')
+  await expect(page.locator('[data-row="ray"] [data-shift]').last()).toContainText('Hydrovac 12')
+  // and it doesn't stay there once something else has changed
+  await button(page, 'Hydrovac 12 is booked in').click()
+  await expect(shop.getByRole('status')).toBeEmpty()
 })
 
 test('the walk-round wants a word on what is wrong', async ({ page }) => {
@@ -172,6 +210,18 @@ test('no sign is half behind the words or a sheet', async ({ page }) => {
   }
 })
 
+test('nothing that lies on the picture cuts a hole in it', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  // the board is wider than this, so it scrolls
+  await page.setViewportSize({ width: 390, height: 760 })
+  await withCounty(page)
+  for (const part of [0.42, 0.83]) {
+    await page.evaluate(share => scrollTo({ top: innerHeight * share, behavior: 'instant' }), part)
+    await page.waitForTimeout(900)
+    expect(await cutOut(page), `at ${part}`).toBeLessThan(0.01)
+  }
+})
+
 test('nothing sticks out at the side, on any screen', async ({ page }) => {
   await arrive(page)
   for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1024, 768], [1920, 1080]] as const) {
@@ -191,8 +241,31 @@ test('a browser that draws by itself gets still pictures', async ({ page }) => {
         return wish?.failIfMajorPerformanceCaveat ? null : real.call(this, kind, wish)
       },
     })
+    Object.assign(window, { painted: 0 })
+    const gl = window.WebGL2RenderingContext?.prototype
+    const clear = gl && Reflect.get(gl, 'clear') as (this: unknown, bits: number) => void
+    if (clear) {
+      gl.clear = function (bits) {
+        // once for the whole picture, and once more for its shadows
+        if (bits & this.COLOR_BUFFER_BIT) (window as unknown as { painted: number }).painted += 1
+        clear.call(this, bits)
+      }
+    }
   })
   expect(await withCounty(page)).toBe('still')
+  // and they don't hold up the page: one is painted when it comes to rest, and none on the way
+  const painted = () => page.evaluate(() => (window as unknown as { painted: number }).painted)
+  const before = await painted()
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    let step = 0
+    requestAnimationFrame(function next() {
+      scrollTo({ top: (step += 1) * 60, behavior: 'instant' })
+      if (step < 60) requestAnimationFrame(next)
+      else resolve()
+    })
+  }))
+  expect(await painted()).toBe(before)
+  await expect.poll(painted).toBe(before + 1)
   // nothing runs by itself, but the time can be set
   await expect(button(page, 'stop')).toHaveCount(0)
   await toTheTop(page, 960)
@@ -236,9 +309,7 @@ test('somebody who has had enough of the motion halfway gets still pictures too'
 })
 
 test('without webgl it is a page like any other', async ({ page }) => {
-  await page.addInitScript(() => {
-    Object.defineProperty(HTMLCanvasElement.prototype, 'getContext', { value: () => null })
-  })
+  await withoutWebgl(page)
   expect(await arrive(page)).toBe('none')
   // no empty space where the county would be
   const gaps = await page.evaluate(() => {

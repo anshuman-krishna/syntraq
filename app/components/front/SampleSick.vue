@@ -1,15 +1,19 @@
 <script setup lang="ts">
 const day = useSampleDay()
 const shift = computed(() => day.shifts.find(({ id }) => id === 'c')!)
-const problem = computed(() => day.problems.get('c')?.messages[0])
+const refused = ref('')
+watch(() => day.shifts, () => {
+  refused.value = ''
+})
+const problem = computed(() => refused.value || day.problems.get('c')?.messages[0])
 </script>
 
 <template>
   <div class="mt-4 flex flex-wrap items-center gap-2">
-    <button v-if="shift.employeeId === 'priya'" class="btn btn-main" @click="day.change('c', { employeeId: 'nadia' })">
+    <button v-if="shift.employeeId === 'priya'" class="btn btn-main" @click="refused = day.change('c', { employeeId: 'nadia' })">
       give it to Nadia
     </button>
-    <button v-else-if="problem" class="btn btn-main" @click="day.change('c', { startTime: '08:00', endTime: '16:00' })">
+    <button v-else-if="problem" class="btn btn-main" @click="refused = day.change('c', { startTime: '08:00' })">
       let her start at 08:00
     </button>
     <span role="status" :class="problem ? 'text-warn' : 'text-ink-2'">

@@ -88,12 +88,12 @@ function makeSampleDay() {
     const clash = save(next)
     if (clash) refused.value = `put back. ${clash}`
   }
-  // and from the sections under it
+  // and from the sections under it, which say themselves what was wrong
   function change(id: string, fields: Partial<Shift>) {
     trying.value = null
     refused.value = ''
     const clash = save({ ...shifts.value.find(one => one.id === id)!, ...fields })
-    if (clash) refused.value = `not saved. ${clash}`
+    return clash && `not saved. ${clash}`
   }
   function undo() {
     const last = changes.value.at(-1)
