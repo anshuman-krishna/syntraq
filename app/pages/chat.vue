@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { formatDay, todayIn } from '#shared/time'
-import { CHANNELS } from '#shared/schemas'
+import { CHANNELS } from '#shared/channels'
 
 useHead({ title: 'chat' })
 interface Message {

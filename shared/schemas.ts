@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { CHANNELS } from './channels'
 import { USER_ROLES } from './access'
 import { API_SCOPES, EVENT_TYPES, type EventType } from './events'
 import { CREW_ROLES, SHIFT_STATUSES, VEHICLE_TYPES } from './roster'
@@ -129,7 +130,6 @@ export const runStepBody = z.object({
   note: z.string().trim().max(300).default(''),
 })
 
-export const CHANNELS = ['general', 'dispatch', 'shop'] as const
 export const messageBody = z.object({ channelId: z.enum(CHANNELS), content: text(2000) })
 export const messagesQuery = z.object({ channelId: z.enum(CHANNELS), before: z.coerce.number().int().positive().optional() })
 export const commentQuery = z.object({ shiftId: id })
