@@ -2,6 +2,7 @@ import { asc, eq } from 'drizzle-orm'
 import { db } from '../db/client'
 import { vehicles } from '../db/schema'
 import type { SessionUser } from '../utils/session'
+import { hoursPerPerson } from '../../shared/hours'
 import type { Shift } from '../../shared/roster'
 import { addDays, daysBetween, minutesNowIn, shiftHours, span, todayIn, weekStart } from '../../shared/time'
 import { conflictsSeenBy, crewIdsOf, loadRoster } from './roster'
@@ -44,16 +45,7 @@ export function hoursReport(companyId: string, from: string, to: string) {
   const days = daysBetween(from, to) + 1
   const fleet = db.select().from(vehicles).where(eq(vehicles.companyId, companyId)).orderBy(asc(vehicles.name)).all()
 
-  const perCrew = crew.map((person) => {
-    const own = inRange.filter(shift => shift.employeeId === person.id)
-    return {
-      id: person.id, name: person.name, role: person.role, shifts: own.length,
-      rostered: own.reduce((sum, shift) => sum + shiftHours(shift), 0),
-      worked: own.filter(shift => shift.status === 'completed').reduce((sum, shift) => sum + shiftHours(shift), 0),
-      nights: own.filter(shift => shift.endTime <= shift.startTime).length,
-      weekends: own.filter(shift => [0, 6].includes(new Date(`${shift.date}T00:00:00Z`).getUTCDay())).length,
-    }
-  }).filter(row => row.shifts > 0).sort((a, b) => b.rostered - a.rostered)
+  const perCrew = hoursPerPerson(crew, inRange)
 
   const busy = new Set(perCrew.map(row => row.id))
   const idle = crew.filter(person => person.status === 'active' && !busy.has(person.id)).map(person => person.name)

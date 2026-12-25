@@ -22,16 +22,7 @@ const total = computed(() => (data.value?.perCrew ?? []).reduce((sum, row) => ({
 }), { rostered: 0, worked: 0, shifts: 0 }))
 const most = computed(() => Math.max(1, ...(data.value?.perCrew ?? []).map(row => row.rostered)))
 
-function csv() {
-  const cell = (value: string | number) => typeof value === 'string' ? `"${(/^[=+\-@]/.test(value) ? `'${value}` : value).replaceAll('"', '""')}"` : value
-  const rows = [['name', 'role', 'shifts', 'rostered', 'worked', 'nights', 'weekend days'], ...(data.value?.perCrew ?? []).map(r => [r.name, r.role, r.shifts, r.rostered, r.worked, r.nights, r.weekends])]
-  const link = Object.assign(document.createElement('a'), {
-    href: URL.createObjectURL(new Blob([rows.map(row => row.map(cell).join(',')).join('\r\n')], { type: 'text/csv' })),
-    download: `hours-${range.from}-to-${range.to}.csv`,
-  })
-  link.click()
-  URL.revokeObjectURL(link.href)
-}
+const csv = () => saveFile(`hours-${range.from}-to-${range.to}.csv`, hoursCsv(data.value?.perCrew ?? []))
 </script>
 
 <template>
